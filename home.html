@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#11131c" />
+  <title>Playground — Des mondes à découvrir</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #f3f5fa;
+      background: #11131c;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      --muted: #8e93a6;
+      --line: rgba(255,255,255,.075);
+      --panel: #191c28;
+      --purple: #a98cff;
+    }
+    * { box-sizing: border-box; }
+    body { min-width: 320px; min-height: 100vh; margin: 0; background: #11131c; }
+    button, input { font: inherit; }
+    button { color: inherit; }
+    .topbar {
+      position: sticky; z-index: 5; top: 0; display: flex; align-items: center; gap: 30px;
+      height: 72px; padding: 0 30px; border-bottom: 1px solid var(--line);
+      background: rgba(17,19,28,.92); backdrop-filter: blur(18px);
+    }
+    .brand { display: flex; flex: 0 0 198px; align-items: center; gap: 11px; color: #f7f5ff; text-decoration: none; }
+    .brand-mark { display: grid; width: 35px; height: 35px; place-items: center; border-radius: 12px; background: linear-gradient(145deg,#c1a8ff,#7c5ce7); color: #21183c; font-size: 19px; font-weight: 900; box-shadow: 0 5px 20px #8566e444; }
+    .brand-name { font-size: 18px; font-weight: 820; letter-spacing: -.055em; }
+    .search-wrap { position: relative; width: min(460px, 42vw); }
+    .search-wrap svg { position: absolute; top: 50%; left: 14px; width: 17px; height: 17px; transform: translateY(-50%); color: #83889b; pointer-events: none; }
+    .search { width: 100%; height: 40px; padding: 0 14px 0 42px; border: 1px solid #2b2e3b; border-radius: 12px; outline: none; background: #1a1d28; color: #f3f5fa; transition: border-color .2s, box-shadow .2s; }
+    .search::placeholder { color: #777d90; }
+    .search:focus { border-color: #8d73da; box-shadow: 0 0 0 3px #a98cff20; }
+    .top-spacer { flex: 1; }
+    .top-action { display: inline-flex; height: 38px; align-items: center; gap: 8px; padding: 0 13px; border: 1px solid #303341; border-radius: 11px; background: #1a1d28; color: #d7d9e3; font-size: 12px; font-weight: 700; cursor: pointer; transition: .18s ease; }
+    .top-action:hover { border-color: #61517f; background: #242131; }
+    .coin { color: #ffd879; font-size: 15px; }
+    .avatar { display: grid; width: 36px; height: 36px; place-items: center; border: 2px solid #51466e; border-radius: 50%; background: linear-gradient(140deg,#f6bc89,#bd735d); font-size: 18px; }
+    .layout { display: grid; grid-template-columns: 220px minmax(0,1fr); min-height: calc(100vh - 72px); }
+    .sidebar { position: sticky; top: 72px; align-self: start; height: calc(100vh - 72px); padding: 23px 14px; border-right: 1px solid var(--line); background: #141620; }
+    .side-label { margin: 0 0 10px 12px; color: #70768a; font-size: 10px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+    .side-nav { display: grid; gap: 5px; }
+    .nav-button { display: flex; width: 100%; height: 42px; align-items: center; gap: 12px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: #a6aabb; text-align: left; font-size: 13px; font-weight: 650; cursor: pointer; transition: .16s ease; }
+    .nav-button:hover { background: #20232f; color: #fff; }
+    .nav-button.active { background: #282337; color: #d9caff; }
+    .nav-icon { display: grid; width: 21px; place-items: center; color: #aeb3c3; font-size: 16px; }
+    .nav-button.active .nav-icon { color: #bea8ff; }
+    .sidebar-divider { height: 1px; margin: 22px 4px; background: var(--line); }
+    .sidebar-note { margin: 26px 8px 0; padding: 14px; border: 1px solid #343044; border-radius: 14px; background: linear-gradient(145deg,#242033,#191b27); }
+    .sidebar-note strong { display: block; margin-bottom: 5px; font-size: 12px; }
+    .sidebar-note p { margin: 0; color: #9397a8; font-size: 11px; line-height: 1.5; }
+    .main { width: 100%; max-width: 1500px; margin: 0 auto; padding: 28px clamp(22px,3vw,46px) 56px; }
+    .hero {
+      position: relative; display: flex; min-height: 278px; align-items: center; overflow: hidden;
+      padding: 34px 42px; border: 1px solid #ffffff14; border-radius: 24px;
+      background: radial-gradient(ellipse at 82% 17%,#a68cff5c,transparent 35%), linear-gradient(112deg,#302753 0%,#423262 46%,#63508e 100%);
+      isolation: isolate;
+    }
+    .hero::before { position: absolute; z-index: -1; top: -105px; right: 10%; width: 360px; height: 360px; border: 1px solid #ffffff18; border-radius: 50%; content: ""; box-shadow: 0 0 0 40px #ffffff08,0 0 0 82px #ffffff06; }
+    .hero-copy { position: relative; z-index: 2; max-width: 520px; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 7px; margin-bottom: 13px; color: #d8caff; font-size: 10px; font-weight: 850; letter-spacing: .15em; text-transform: uppercase; }
+    .eyebrow-dot { width: 7px; height: 7px; border-radius: 50%; background: #c6ff8c; box-shadow: 0 0 12px #c6ff8c; }
+    .hero h1 { max-width: 480px; margin: 0; font-size: clamp(29px,4vw,47px); font-weight: 830; letter-spacing: -.065em; line-height: 1.06; }
+    .hero p { max-width: 410px; margin: 13px 0 22px; color: #d2cce3; font-size: 13px; line-height: 1.65; }
+    .primary-button { display: inline-flex; height: 43px; align-items: center; gap: 9px; padding: 0 17px; border: 0; border-radius: 12px; background: #f3edff; color: #322352; font-size: 12px; font-weight: 800; cursor: pointer; box-shadow: 0 7px 22px #1a112b30; transition: transform .18s, background .18s; }
+    .primary-button:hover { transform: translateY(-2px); background: white; }
+    .hero-world { position: absolute; right: 4%; bottom: -34px; width: min(43%,430px); height: 270px; }
+    .hero-orb { position: absolute; top: 17px; right: 18%; display: grid; width: 148px; height: 148px; place-items: center; border: 1px solid #ffffff48; border-radius: 42px; background: linear-gradient(145deg,#a8e8d2,#4e9c91); transform: rotate(12deg); box-shadow: 18px 22px 0 #30254966, 0 28px 55px #1c173d80; }
+    .hero-orb span { font-size: 78px; filter: drop-shadow(0 10px 4px #27574d66); transform: rotate(-12deg); }
+    .hero-cloud { position: absolute; display: grid; place-items: center; border: 1px solid #ffffff3d; border-radius: 28px; background: linear-gradient(145deg,#ffdc9b,#ed9b73); box-shadow: 0 18px 30px #271d4c55; }
+    .hero-cloud.one { right: 56%; bottom: 43px; width: 83px; height: 83px; transform: rotate(-13deg); font-size: 43px; }
+    .hero-cloud.two { right: 3%; bottom: 39px; width: 69px; height: 69px; border-radius: 23px; background: linear-gradient(145deg,#d7b4ff,#8c72dd); transform: rotate(14deg); font-size: 34px; }
+    .hero-spark { position: absolute; color: #f9e69b; font-size: 24px; }
+    .hero-spark.a { top: 24px; right: 11%; }
+    .hero-spark.b { right: 52%; bottom: 150px; color: #d9caff; font-size: 17px; }
+    .section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin: 32px 0 15px; }
+    .section-heading h2 { margin: 0; font-size: 20px; font-weight: 780; letter-spacing: -.045em; }
+    .section-heading p { margin: 5px 0 0; color: var(--muted); font-size: 11px; }
+    .text-link { border: 0; background: none; color: #bea8ff; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .category-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+    .category-row::-webkit-scrollbar { display: none; }
+    .category-chip { flex: 0 0 auto; padding: 8px 13px; border: 1px solid #2b2e3a; border-radius: 999px; background: #191b25; color: #a8adbd; font-size: 11px; font-weight: 680; cursor: pointer; transition: .17s ease; }
+    .category-chip:hover { border-color: #514666; color: #eee8ff; }
+    .category-chip.active { border-color: #a98cff55; background: #302743; color: #d9caff; }
+    .games-heading { margin-top: 23px; }
+    .sort-label { color: #9095a6; font-size: 11px; }
+    .game-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 17px; }
+    .game-card { min-width: 0; overflow: hidden; border: 1px solid #272a36; border-radius: 15px; background: #191b25; transition: transform .2s ease,border-color .2s ease,box-shadow .2s ease; }
+    .game-card:hover { transform: translateY(-4px); border-color: #494258; box-shadow: 0 13px 35px #08091066; }
+    .game-cover { position: relative; display: grid; aspect-ratio: 1.48; overflow: hidden; place-items: center; isolation: isolate; }
+    .game-cover::before,.game-cover::after { position: absolute; z-index: -1; border-radius: 50%; content: ""; }
+    .game-cover::before { top: -48%; right: -10%; width: 85%; aspect-ratio: 1; background: #ffffff19; }
+    .game-cover::after { bottom: -71%; left: -12%; width: 98%; aspect-ratio: 1; background: #10132335; }
+    .cover-art { position: relative; display: grid; width: 100%; height: 100%; place-items: center; }
+    .cover-emoji { font-size: clamp(43px,5vw,68px); filter: drop-shadow(0 12px 10px #15132255); transform: translateY(-3px); transition: transform .25s ease; }
+    .game-card:hover .cover-emoji { transform: translateY(-7px) scale(1.05); }
+    .cover-sticker { position: absolute; right: 12px; bottom: 11px; padding: 5px 8px; border: 1px solid #ffffff2a; border-radius: 7px; background: #1719237a; color: #fff; font-size: 9px; font-weight: 800; letter-spacing: .04em; backdrop-filter: blur(8px); }
+    .favorite-button { position: absolute; top: 9px; right: 9px; display: grid; width: 30px; height: 30px; place-items: center; border: 1px solid #ffffff36; border-radius: 9px; background: #11131c66; color: white; font-size: 16px; cursor: pointer; backdrop-filter: blur(8px); }
+    .favorite-button[aria-pressed="true"] { color: #ff7b9b; }
+    .game-info { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 13px; }
+    .game-name { overflow: hidden; margin: 0; color: #f1f2f7; font-size: 12px; font-weight: 760; text-overflow: ellipsis; white-space: nowrap; }
+    .game-meta { display: flex; align-items: center; gap: 5px; margin-top: 5px; color: #858b9d; font-size: 10px; }
+    .player-dot { width: 6px; height: 6px; border-radius: 50%; background: #7de0aa; box-shadow: 0 0 8px #7de06a66; }
+    .play-button { display: grid; width: 31px; height: 31px; flex: 0 0 31px; place-items: center; border: 1px solid #383345; border-radius: 9px; background: #242130; color: #d4c5ff; cursor: pointer; transition: .17s ease; }
+    .play-button:hover { border-color: #a98cff88; background: #3a2f50; transform: scale(1.05); }
+    .empty-state { grid-column: 1/-1; padding: 50px 20px; border: 1px dashed #343746; border-radius: 16px; color: #969bad; text-align: center; }
+    .empty-state strong { display: block; margin-bottom: 6px; color: #e2e4ed; }
+    .footer-note { margin-top: 27px; color: #686e80; font-size: 10px; text-align: center; }
+    .game-dialog { width: min(420px,calc(100vw - 32px)); padding: 0; overflow: hidden; border: 1px solid #484254; border-radius: 20px; background: #1b1d29; color: #f2f3f8; box-shadow: 0 24px 90px #05060bb8; }
+    .game-dialog::backdrop { background: #080910b8; backdrop-filter: blur(5px); }
+    .dialog-cover { display: grid; height: 170px; place-items: center; font-size: 70px; }
+    .dialog-content { padding: 20px; }
+    .dialog-content h2 { margin: 0; font-size: 20px; letter-spacing: -.04em; }
+    .dialog-content p { margin: 9px 0 18px; color: #a4a8b7; font-size: 12px; line-height: 1.6; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 9px; }
+    .dialog-close,.dialog-join { height: 38px; padding: 0 14px; border: 1px solid #363946; border-radius: 10px; background: #242632; color: #e2e4ed; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .dialog-join { border-color: transparent; background: #bea8ff; color: #251b3b; }
+    @media (max-width: 1120px) { .game-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } .brand { flex-basis: 160px; } }
+    @media (max-width: 820px) {
+      .topbar { gap: 15px; padding: 0 18px; }
+      .brand { flex-basis: auto; }
+      .brand-name { display: none; }
+      .layout { grid-template-columns: 68px minmax(0,1fr); }
+      .sidebar { padding: 18px 8px; }
+      .side-label,.nav-button span:last-child,.sidebar-note,.sidebar-divider { display: none; }
+      .nav-button { justify-content: center; padding: 0; }
+      .nav-icon { width: auto; font-size: 18px; }
+      .main { padding: 22px 20px 44px; }
+      .hero { min-height: 250px; padding: 27px; }
+      .hero-world { right: -7%; width: 45%; opacity: .8; }
+      .game-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .top-action.create { display: none; }
+    }
+    @media (max-width: 540px) {
+      .topbar { height: 62px; gap: 11px; padding: 0 12px; }
+      .brand-mark { width: 32px; height: 32px; }
+      .search-wrap { flex: 1; width: auto; }
+      .search { height: 36px; font-size: 11px; }
+      .top-action { width: 36px; justify-content: center; padding: 0; font-size: 0; }
+      .coin { font-size: 16px; }
+      .avatar { width: 32px; height: 32px; }
+      .layout { grid-template-columns: 54px minmax(0,1fr); min-height: calc(100vh - 62px); }
+      .sidebar { top: 62px; height: calc(100vh - 62px); padding: 14px 5px; }
+      .main { padding: 15px 12px 36px; }
+      .hero { min-height: 250px; align-items: flex-start; padding: 23px 20px; }
+      .hero-copy { max-width: 100%; }
+      .hero h1 { max-width: 270px; font-size: 31px; }
+      .hero p { max-width: 260px; margin: 10px 0 17px; font-size: 11px; }
+      .hero-world { right: -18%; bottom: -77px; width: 62%; opacity: .42; }
+      .hero-orb { width: 115px; height: 115px; }
+      .hero-orb span { font-size: 60px; }
+      .section-heading { margin-top: 25px; }
+      .section-heading h2 { font-size: 17px; }
+      .game-grid { gap: 10px; }
+      .game-cover { aspect-ratio: 1.2; }
+      .cover-emoji { font-size: 42px; }
+      .game-info { padding: 10px 8px; }
+      .game-name { font-size: 10px; }
+      .play-button { width: 28px; height: 28px; flex-basis: 28px; }
+      .game-meta { font-size: 9px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *,*::before,*::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#home" aria-label="Playground, accueil">
+      <span class="brand-mark" aria-hidden="true">P</span><span class="brand-name">playground</span>
+    </a>
+    <label class="search-wrap" aria-label="Rechercher une expérience">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input class="search" id="gameSearch" type="search" placeholder="Rechercher un jeu ou un monde…" autocomplete="off" />
+    </label>
+    <span class="top-spacer"></span>
+    <button class="top-action create" type="button" data-action="create"><span aria-hidden="true">＋</span> Créer</button>
+    <button class="top-action" type="button" data-action="currency" aria-label="Solde : 250 pièces"><span class="coin" aria-hidden="true">✦</span> 250</button>
+    <button class="avatar" type="button" data-action="profile" aria-label="Profil joueur">🙂</button>
+  </header>
+  <div class="layout" id="home">
+    <aside class="sidebar" aria-label="Navigation principale">
+      <p class="side-label">Explorer</p>
+      <nav class="side-nav">
+        <button class="nav-button active" type="button" data-nav="home"><span class="nav-icon" aria-hidden="true">⌂</span><span>Accueil</span></button>
+        <button class="nav-button" type="button" data-nav="discover"><span class="nav-icon" aria-hidden="true">◈</span><span>Découvrir</span></button>
+        <button class="nav-button" type="button" data-nav="favorites"><span class="nav-icon" aria-hidden="true">♡</span><span>Favoris</span></button>
+      </nav>
+      <div class="sidebar-divider"></div>
+      <p class="side-label">Tes mondes</p>
+      <nav class="side-nav">
+        <button class="nav-button" type="button" data-nav="recent"><span class="nav-icon" aria-hidden="true">◷</span><span>Récemment joués</span></button>
+      </nav>
+      <div class="sidebar-note"><strong>Ton prochain monde t’attend</strong><p>Explore les créations de la communauté et garde tes préférées à portée de clic.</p></div>
+    </aside>
+    <main class="main">
+      <section class="hero" aria-labelledby="heroTitle">
+        <div class="hero-copy">
+          <span class="eyebrow"><span class="eyebrow-dot"></span> Le monde à la une</span>
+          <h1 id="heroTitle">Des mondes à découvrir. Des histoires à inventer.</h1>
+          <p>Pars à l’aventure, retrouve tes amis ou construis ton propre univers. Le terrain de jeu est à toi.</p>
+          <button class="primary-button" type="button" data-play="cloudbound"><span aria-hidden="true">▶</span> Explorer le monde</button>
+        </div>
+        <div class="hero-world" aria-hidden="true">
+          <span class="hero-spark a">✦</span><span class="hero-spark b">✧</span>
+          <div class="hero-cloud one">🌤️</div><div class="hero-orb"><span>🏝️</span></div><div class="hero-cloud two">💎</div>
+        </div>
+      </section>
+      <section aria-labelledby="popularTitle">
+        <div class="section-heading">
+          <div><h2 id="popularTitle">À explorer maintenant</h2><p>Des expériences choisies pour toi</p></div>
+          <button class="text-link" type="button" id="seeAll">Tout voir&nbsp; →</button>
+        </div>
+        <div class="category-row" role="group" aria-label="Filtrer par catégorie" id="categoryFilters">
+          <button class="category-chip active" type="button" data-category="all">Tout</button>
+          <button class="category-chip" type="button" data-category="Aventure">Aventure</button>
+          <button class="category-chip" type="button" data-category="Simulation">Simulation</button>
+          <button class="category-chip" type="button" data-category="Obby">Obby</button>
+          <button class="category-chip" type="button" data-category="Course">Course</button>
+          <button class="category-chip" type="button" data-category="Roleplay">Roleplay</button>
+        </div>
+      </section>
+      <section aria-labelledby="gamesTitle">
+        <div class="section-heading games-heading">
+          <div><h2 id="gamesTitle">Expériences populaires</h2><p id="resultsLabel">Les mondes dont tout le monde parle</p></div>
+          <span class="sort-label">Mis en avant</span>
+        </div>
+        <div class="game-grid" id="gameGrid" aria-live="polite"></div>
+      </section>
+      <p class="footer-note">Playground · Un univers de jeux à explorer</p>
+    </main>
+  </div>
+  <dialog class="game-dialog" id="gameDialog" aria-labelledby="dialogTitle">
+    <div class="dialog-cover" id="dialogCover" aria-hidden="true"></div>
+    <div class="dialog-content">
+      <h2 id="dialogTitle"></h2>
+      <p id="dialogDescription"></p>
+      <div class="dialog-actions"><button class="dialog-close" type="button" id="dialogClose">Retour</button><button class="dialog-join" type="button" id="dialogJoin">Bientôt disponible</button></div>
+    </div>
+  </dialog>
+  <script>
+    const games = [
+      { id: 'cloudbound', name: 'Cloudbound Isles', category: 'Aventure', players: '18,4 k', creator: 'Studio Nuage', emoji: '🏝️', tag: 'À LA UNE', colors: ['#4097a1', '#315177'], description: 'Saute d’île en île, découvre des secrets cachés dans les nuages et trace ta propre route.' },
+      { id: 'neon-drift', name: 'Néon Drift', category: 'Course', players: '9,8 k', creator: 'Pixel Rally', emoji: '🏎️', tag: 'COURSE', colors: ['#bc5476', '#593d9a'], description: 'Enchaîne les virages dans une ville lumineuse et bats les chronos de tes amis.' },
+      { id: 'garden-club', name: 'Le Club des jardins', category: 'Simulation', players: '8,2 k', creator: 'Moss & Co.', emoji: '🪴', tag: 'DÉTENTE', colors: ['#78ae79', '#367b82'], description: 'Fais pousser ton petit coin de verdure, échange des graines et décore ton jardin.' },
+      { id: 'museum-mystery', name: 'Mystère au musée', category: 'Aventure', players: '6,7 k', creator: 'Curious Cats', emoji: '🗝️', tag: 'NOUVEAU', colors: ['#d58a59', '#704970'], description: 'Les salles changent à la nuit tombée. Résous les énigmes et retrouve la sortie.' },
+      { id: 'tower-hop', name: 'Tour des cubes', category: 'Obby', players: '5,2 k', creator: 'Upward Lab', emoji: '🧱', tag: 'OBBY', colors: ['#e38a62', '#a94b68'], description: 'Un parcours vertical plein de plateformes mobiles, de raccourcis et de défis.' },
+      { id: 'corner-cafe', name: 'Café du coin', category: 'Roleplay', players: '4,1 k', creator: 'Little Street', emoji: '☕', tag: 'ROLEPLAY', colors: ['#c18a65', '#704e66'], description: 'Ouvre ton café, invente le menu du jour et fais connaissance avec le quartier.' },
+      { id: 'moonbase', name: 'Base lunaire 08', category: 'Simulation', players: '3,6 k', creator: 'Orbit Works', emoji: '🌙', tag: 'COOP', colors: ['#526eaa', '#4b4d80'], description: 'Construis une base sur la lune et pars en expédition avec ton équipage.' },
+      { id: 'tiny-cup', name: 'Mini Coupe', category: 'Course', players: '2,9 k', creator: 'Tiny Tracks', emoji: '🏁', tag: 'ARCADE', colors: ['#e1ab52', '#bf5f5e'], description: 'Des courses rapides, des karts loufoques et des circuits remplis de surprises.' },
+    ];
+    const gameGrid = document.querySelector('#gameGrid');
+    const searchInput = document.querySelector('#gameSearch');
+    const filters = document.querySelector('#categoryFilters');
+    const resultsLabel = document.querySelector('#resultsLabel');
+    const favoriteKey = 'playground-favorites';
+    const recentKey = 'playground-recent';
+    let favorites = new Set();
+    let recentGames = new Set();
+    let selectedCategory = 'all';
+    let selectedNav = 'home';
+    try { favorites = new Set(JSON.parse(localStorage.getItem(favoriteKey) || '[]')); } catch { favorites = new Set(); }
+    try { recentGames = new Set(JSON.parse(localStorage.getItem(recentKey) || '[]')); } catch { recentGames = new Set(); }
+
+    function renderGames() {
+      const query = searchInput.value.trim().toLocaleLowerCase('fr');
+      const visibleGames = games.filter((game) => {
+        const matchesSearch = `${game.name} ${game.category} ${game.creator}`.toLocaleLowerCase('fr').includes(query);
+        const matchesCategory = selectedCategory === 'all' || game.category === selectedCategory;
+        const matchesFavorites = selectedNav !== 'favorites' || favorites.has(game.id);
+        const matchesRecent = selectedNav !== 'recent' || recentGames.has(game.id);
+        return matchesSearch && matchesCategory && matchesFavorites && matchesRecent;
+      });
+      gameGrid.replaceChildren();
+      resultsLabel.textContent = selectedNav === 'favorites'
+        ? 'Tes expériences enregistrées'
+        : selectedNav === 'recent' ? 'Les mondes que tu as déjà ouverts' : `${visibleGames.length} expériences à découvrir`;
+      if (visibleGames.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.innerHTML = '<strong>Aucun monde trouvé</strong>Essaie un autre nom ou choisis une autre catégorie.';
+        gameGrid.append(empty);
+        return;
+      }
+      visibleGames.forEach((game) => {
+        const card = document.createElement('article');
+        card.className = 'game-card';
+        const cover = document.createElement('div');
+        cover.className = 'game-cover';
+        cover.style.background = `linear-gradient(145deg, ${game.colors[0]}, ${game.colors[1]})`;
+        const art = document.createElement('div');
+        art.className = 'cover-art';
+        const emoji = document.createElement('span');
+        emoji.className = 'cover-emoji';
+        emoji.setAttribute('aria-hidden', 'true');
+        emoji.textContent = game.emoji;
+        const sticker = document.createElement('span');
+        sticker.className = 'cover-sticker';
+        sticker.textContent = game.tag;
+        const favorite = document.createElement('button');
+        favorite.className = 'favorite-button';
+        favorite.type = 'button';
+        favorite.setAttribute('aria-label', favorites.has(game.id) ? `Retirer ${game.name} des favoris` : `Ajouter ${game.name} aux favoris`);
+        favorite.setAttribute('aria-pressed', String(favorites.has(game.id)));
+        favorite.textContent = favorites.has(game.id) ? '♥' : '♡';
+        favorite.addEventListener('click', () => {
+          if (favorites.has(game.id)) favorites.delete(game.id); else favorites.add(game.id);
+          try { localStorage.setItem(favoriteKey, JSON.stringify([...favorites])); } catch { /* Les favoris restent actifs pour cette session. */ }
+          renderGames();
+        });
+        art.append(emoji, sticker);
+        cover.append(art, favorite);
+        const info = document.createElement('div');
+        info.className = 'game-info';
+        const text = document.createElement('div');
+        text.style.minWidth = '0';
+        const title = document.createElement('h3');
+        title.className = 'game-name';
+        title.textContent = game.name;
+        const meta = document.createElement('div');
+        meta.className = 'game-meta';
+        meta.innerHTML = `<span class="player-dot"></span><span>${game.players} joueurs</span>`;
+        const play = document.createElement('button');
+        play.className = 'play-button';
+        play.type = 'button';
+        play.setAttribute('aria-label', `Découvrir ${game.name}`);
+        play.textContent = '▶';
+        play.addEventListener('click', () => openGame(game));
+        text.append(title, meta);
+        info.append(text, play);
+        card.append(cover, info);
+        gameGrid.append(card);
+      });
+    }
+
+    const gameDialog = document.querySelector('#gameDialog');
+    function openGame(game) {
+      if (game.id) {
+        recentGames.delete(game.id);
+        recentGames.add(game.id);
+        try { localStorage.setItem(recentKey, JSON.stringify([...recentGames])); } catch { /* L’historique reste actif pour cette session. */ }
+      }
+      document.querySelector('#dialogTitle').textContent = game.name;
+      document.querySelector('#dialogDescription').textContent = `${game.description} La connexion aux parties sera ajoutée dans une prochaine étape.`;
+      const dialogCover = document.querySelector('#dialogCover');
+      dialogCover.style.background = `linear-gradient(145deg, ${game.colors[0]}, ${game.colors[1]})`;
+      dialogCover.textContent = game.emoji;
+      gameDialog.showModal();
+    }
+    document.querySelector('[data-play="cloudbound"]').addEventListener('click', () => openGame(games[0]));
+    document.querySelector('#dialogClose').addEventListener('click', () => gameDialog.close());
+    document.querySelector('#dialogJoin').addEventListener('click', () => gameDialog.close());
+    searchInput.addEventListener('input', renderGames);
+    filters.addEventListener('click', (event) => {
+      const chip = event.target.closest('[data-category]');
+      if (!chip) return;
+      selectedCategory = chip.dataset.category;
+      filters.querySelectorAll('.category-chip').forEach((item) => item.classList.toggle('active', item === chip));
+      renderGames();
+    });
+    document.querySelectorAll('[data-nav]').forEach((button) => {
+      button.addEventListener('click', () => {
+        selectedNav = button.dataset.nav;
+        document.querySelectorAll('[data-nav]').forEach((item) => item.classList.toggle('active', item === button));
+        if (selectedNav === 'favorites') {
+          selectedCategory = 'all';
+          filters.querySelectorAll('.category-chip').forEach((chip, index) => chip.classList.toggle('active', index === 0));
+        }
+        renderGames();
+      });
+    });
+    document.querySelector('#seeAll').addEventListener('click', () => {
+      selectedCategory = 'all';
+      selectedNav = 'home';
+      searchInput.value = '';
+      document.querySelectorAll('[data-nav]').forEach((item) => item.classList.toggle('active', item.dataset.nav === 'home'));
+      filters.querySelectorAll('.category-chip').forEach((chip, index) => chip.classList.toggle('active', index === 0));
+      renderGames();
+    });
+    document.querySelectorAll('[data-action]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const messages = {
+          create: 'La création de mondes sera disponible dans une prochaine étape.',
+          currency: 'Les pièces serviront bientôt à débloquer des objets et accessoires.',
+          profile: 'Le profil joueur arrive bientôt.',
+        };
+        const game = { name: button.dataset.action === 'profile' ? 'Ton espace' : 'Bientôt disponible', description: messages[button.dataset.action], emoji: '✨', colors: ['#5b4c85', '#26263f'] };
+        openGame(game);
+      });
+    });
+    renderGames();
+  </script>
+</body>
+</html>

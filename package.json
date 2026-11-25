@@ -1,0 +1,25 @@
+{
+  "name": "jeux_",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/arthur0s-learning/jeux_.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/arthur0s-learning/jeux_/issues"
+  },
+  "homepage": "https://github.com/arthur0s-learning/jeux_#readme",
+  "dependencies": {
+    "three": "^0.187.0"
+  }
+}

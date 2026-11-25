@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="fr">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+			<meta name="theme-color" content="#e8edf2" />
+			<title>Personnage 3D</title>
+		<style>
+			* { box-sizing: border-box; }
+			html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+			body { background: #e8edf2; }
+			.scene { position: fixed; inset: 0; }
+			canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+			body.avatar-mode { background: transparent; }
+			body.avatar-mode .customize-toggle,
+			body.avatar-mode .customizer:not(.avatar-editor-visible) { display: none !important; }
+			body.avatar-mode .scene { pointer-events: none; }
+			.customize-toggle {
+				position: fixed;
+				z-index: 3;
+				top: 18px;
+				right: 18px;
+				display: flex;
+				align-items: center;
+				gap: 9px;
+				padding: 11px 15px;
+				border: 1px solid rgba(255,255,255,.82);
+				border-radius: 999px;
+				background: rgba(248,250,252,.88);
+				box-shadow: 0 8px 24px rgba(48,65,84,.12);
+				color: #26384a;
+				font: 650 13px/1 Inter, ui-sans-serif, system-ui, sans-serif;
+				cursor: pointer;
+				backdrop-filter: blur(14px);
+				-webkit-backdrop-filter: blur(14px);
+			}
+			.customize-toggle:hover { background: #fff; }
+			.customize-icon { font-size: 16px; }
+			.customizer {
+				position: fixed;
+				z-index: 3;
+				top: 74px;
+				right: 18px;
+				width: min(340px, calc(100vw - 28px));
+				max-height: calc(100vh - 92px);
+				overflow: auto;
+				padding: 18px;
+				border: 1px solid rgba(255,255,255,.88);
+				border-radius: 20px;
+				background: rgba(248,250,252,.94);
+				box-shadow: 0 18px 48px rgba(35,52,71,.2);
+				color: #26384a;
+				font: 13px/1.45 Inter, ui-sans-serif, system-ui, sans-serif;
+				backdrop-filter: blur(18px);
+				-webkit-backdrop-filter: blur(18px);
+			}
+			.customizer[hidden] { display: none; }
+			.customizer-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+			.customizer-title { margin: 0; font-size: 18px; font-weight: 750; letter-spacing: -.03em; }
+			.customizer-subtitle { margin: 3px 0 0; color: #748397; font-size: 11px; }
+			.customizer-close {
+				width: 30px;
+				height: 30px;
+				border: 0;
+				border-radius: 9px;
+				background: #e9eef3;
+				color: #52657a;
+				font-size: 19px;
+				line-height: 1;
+				cursor: pointer;
+			}
+			.customizer-field { display: grid; gap: 6px; margin-top: 12px; }
+			.customizer-field label { color: #516276; font-size: 11px; font-weight: 700; }
+			.customizer-field select {
+				width: 100%;
+				padding: 10px 11px;
+				border: 1px solid #d5dde5;
+				border-radius: 10px;
+				background: rgba(255,255,255,.86);
+				color: #2f4155;
+				font: inherit;
+				font-size: 13px;
+				line-height: 1.2;
+				outline: none;
+			}
+			.customizer-field select:focus-visible, .customizer-close:focus-visible, .customize-toggle:focus-visible {
+				outline: 2px solid #668cb6;
+				outline-offset: 2px;
+			}
+			.customizer-footer { margin: 14px 0 0; color: #7a8797; font-size: 10px; }
+			@media (max-width: 480px) {
+				.customize-toggle { top: 10px; right: 10px; padding: 10px 12px; }
+				.customizer { top: 62px; right: 10px; max-height: calc(100vh - 72px); padding: 15px; }
+			}
+		</style>
+	</head>
+	<body>
+		<main class="scene" aria-label="Personnage 3D"></main>
+		<button class="customize-toggle" id="customizeToggle" type="button" aria-expanded="false" aria-controls="customizer">
+			<span class="customize-icon" aria-hidden="true">✦</span> Personnaliser
+		</button>
+		<aside class="customizer" id="customizer" aria-label="Personnalisation du personnage" hidden>
+			<header class="customizer-header">
+				<div>
+					<h1 class="customizer-title">Style du personnage</h1>
+					<p class="customizer-subtitle">Compose ton look en direct.</p>
+				</div>
+				<button class="customizer-close" id="customizerClose" type="button" aria-label="Fermer">×</button>
+			</header>
+			<div class="customizer-field">
+				<label for="outfitSelect">Tenue</label>
+				<select id="outfitSelect">
+					<option value="ocean">Bleu océan</option>
+					<option value="berry">Rouge baie</option>
+					<option value="forest">Vert forêt</option>
+					<option value="lavender">Violet doux</option>
+					<option value="sand">Sable</option>
+				</select>
+			</div>
+			<div class="customizer-field">
+				<label for="hairStyleSelect">Coiffure</label>
+				<select id="hairStyleSelect">
+					<option value="curly">Boucles courtes</option>
+					<option value="short">Coupe courte</option>
+					<option value="long">Mi-longue</option>
+				</select>
+			</div>
+			<div class="customizer-field">
+				<label for="hairColorSelect">Couleur des cheveux</label>
+				<select id="hairColorSelect">
+					<option value="brown">Brun</option>
+					<option value="black">Noir</option>
+					<option value="blond">Blond</option>
+					<option value="copper">Cuivré</option>
+				</select>
+			</div>
+			<div class="customizer-field">
+				<label for="skinToneSelect">Teint</label>
+				<select id="skinToneSelect">
+					<option value="warm">Miel</option>
+					<option value="light">Clair</option>
+					<option value="olive">Olive</option>
+					<option value="deep">Ébène</option>
+				</select>
+			</div>
+			<div class="customizer-field">
+				<label for="eyeColorSelect">Couleur des yeux</label>
+				<select id="eyeColorSelect">
+					<option value="blue">Bleu</option>
+					<option value="green">Vert</option>
+					<option value="brown">Marron</option>
+					<option value="gray">Gris</option>
+				</select>
+			</div>
+			<div class="customizer-field">
+				<label for="expressionSelect">Expression</label>
+				<select id="expressionSelect">
+					<option value="smile">Sourire</option>
+					<option value="neutral">Neutre</option>
+				</select>
+			</div>
+			<div class="customizer-field">
+				<label for="shoeColorSelect">Chaussures</label>
+				<select id="shoeColorSelect">
+					<option value="white">Blanc cassé</option>
+					<option value="red">Rouge</option>
+					<option value="black">Noir</option>
+					<option value="mint">Menthe</option>
+				</select>
+			</div>
+			<p class="customizer-footer">Les changements sont appliqués immédiatement.</p>
+		</aside>
+		<script type="module">
+			import * as THREE from '/three.module.js';
+
+			const pageParams = new URLSearchParams(location.search);
+			const avatarMode = pageParams.get('avatar') === '1';
+			if (avatarMode) document.body.classList.add('avatar-mode');
+
+			const scene = new THREE.Scene();
+			const perspectiveCamera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 100);
+			const orthographicCamera = new THREE.OrthographicCamera(-3.2, 3.2, 3.2, -3.2, 0.1, 100);
+			let camera = perspectiveCamera;
+			const orbitTarget = new THREE.Vector3(0, 2.05, 0);
+			const orbit = new THREE.Spherical();
+			const fpsLook = { yaw: 0, pitch: -0.08 };
+			const orthoViewHeight = 6.4;
+			let orthographicZoom = 1;
+			let activeCameraMode = 'thirdPerson';
+
+			const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+			renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+			renderer.setSize(innerWidth, innerHeight);
+			renderer.shadowMap.enabled = true;
+			renderer.shadowMap.type = THREE.PCFShadowMap;
+			renderer.outputColorSpace = THREE.SRGBColorSpace;
+			renderer.toneMapping = THREE.ACESFilmicToneMapping;
+			renderer.toneMappingExposure = 1;
+			document.querySelector('.scene').prepend(renderer.domElement);
+
+			scene.add(new THREE.HemisphereLight(0xeaf4ff, 0x79675c, 1.2));
+			const keyLight = new THREE.DirectionalLight(0xfff1dc, 3.2);
+			keyLight.intensity = 2.5;
+			keyLight.position.set(-3.5, 6, 5);
+			keyLight.castShadow = true;
+			keyLight.shadow.mapSize.set(1024, 1024);
+			keyLight.shadow.camera.left = -4;
+			keyLight.shadow.camera.right = 4;
+			keyLight.shadow.camera.top = 6;
+			keyLight.shadow.camera.bottom = -2;
+			scene.add(keyLight);
+			const fillLight = new THREE.DirectionalLight(0xb8c9dd, 0.7);
+			fillLight.position.set(4, 3, -3);
+			scene.add(fillLight);
+
+			const mat = (color, roughness = 0.82) => new THREE.MeshStandardMaterial({ color, roughness });
+			const skin = new THREE.MeshPhysicalMaterial({ color: 0xc98f70, roughness: 0.76, clearcoat: 0.08, clearcoatRoughness: 0.7 });
+			const skinLight = new THREE.MeshPhysicalMaterial({ color: 0xd8a080, roughness: 0.72, clearcoat: 0.08 });
+			const skinDetail = mat(0xb77b61);
+			const hair = mat(0x39271f, 0.94);
+			const hairLight = mat(0x664a37, 0.92);
+			const hoodie = mat(0x3d5874, 0.96);
+			const hoodieLight = mat(0x4a6682, 0.96);
+			const hoodieDark = mat(0x31475f, 0.98);
+			const trousers = mat(0x303b49, 0.98);
+			const clothingMaterials = [hoodie, hoodieLight, hoodieDark, trousers];
+			const shoe = mat(0xe2e1dc, 0.88);
+			const shoeSole = mat(0xb9bec3, 0.92);
+			const white = mat(0xe9e9e3, 0.36);
+			const iris = new THREE.MeshStandardMaterial({ color: 0x397596, roughness: 0.36 });
+			const pupil = mat(0x18252c, 0.28);
+
+			const clothCanvas = document.createElement('canvas');
+			clothCanvas.width = 128;
+			clothCanvas.height = 128;
+			const clothContext = clothCanvas.getContext('2d');
+			clothContext.fillStyle = '#ffffff';
+			clothContext.fillRect(0, 0, 128, 128);
+			for (let line = 0; line < 128; line += 4) {
+				clothContext.strokeStyle = line % 8 === 0 ? 'rgba(25,35,45,0.055)' : 'rgba(255,255,255,0.06)';
+				clothContext.beginPath();
+				clothContext.moveTo(0, line + 0.5);
+				clothContext.lineTo(128, line + 0.5);
+				clothContext.stroke();
+			}
+			const clothTexture = new THREE.CanvasTexture(clothCanvas);
+			clothTexture.colorSpace = THREE.SRGBColorSpace;
+			clothTexture.wrapS = clothTexture.wrapT = THREE.RepeatWrapping;
+			clothTexture.repeat.set(3, 3);
+			[hoodie, hoodieLight, hoodieDark, trousers].forEach((material) => {
+				material.map = clothTexture;
+				material.needsUpdate = true;
+			});
+
+			const hairCanvas = document.createElement('canvas');
+			hairCanvas.width = 256;
+			hairCanvas.height = 256;
+			const hairContext = hairCanvas.getContext('2d');
+			hairContext.fillStyle = '#ffffff';
+			hairContext.fillRect(0, 0, 256, 256);
+			for (let strand = 0; strand < 1100; strand += 1) {
+				const x = (strand * 73) % 256;
+				const y = (strand * 139) % 256;
+				hairContext.strokeStyle = strand % 3 === 0 ? 'rgba(80,55,35,0.14)' : 'rgba(255,255,255,0.08)';
+				hairContext.lineWidth = 0.7;
+				hairContext.beginPath();
+				hairContext.moveTo(x, y);
+				hairContext.quadraticCurveTo(x + 2, y + 3, x + 1, y + 6);
+				hairContext.stroke();
+			}
+			const hairTexture = new THREE.CanvasTexture(hairCanvas);
+			hairTexture.colorSpace = THREE.SRGBColorSpace;
+			[hair, hairLight].forEach((material) => {
+				material.map = hairTexture;
+				material.needsUpdate = true;
+			});
+
+			const sphereGeometry = new THREE.SphereGeometry(1, 32, 24);
+			function blob(parent, material, position, scale, geometry = sphereGeometry) {
+				const mesh = new THREE.Mesh(geometry, material);
+				mesh.position.set(...position);
+				mesh.scale.set(...scale);
+				mesh.castShadow = true;
+				mesh.receiveShadow = true;
+				parent.add(mesh);
+				return mesh;
+			}
+
+			function lathe(parent, material, profile, position, scale = [1, 1, 1]) {
+				const geometry = new THREE.LatheGeometry(
+					profile.map(([radius, height]) => new THREE.Vector2(radius, height)),
+					48,
+				);
+				const mesh = new THREE.Mesh(geometry, material);
+				mesh.position.set(...position);
+				mesh.scale.set(...scale);
+				mesh.castShadow = true;
+				mesh.receiveShadow = true;
+				parent.add(mesh);
+				return mesh;
+			}
+
+			function capsuleBetween(parent, start, end, radius, material) {
+				const a = new THREE.Vector3(...start);
+				const b = new THREE.Vector3(...end);
+				const direction = new THREE.Vector3().subVectors(b, a);
+				const length = direction.length();
+				const geometry = new THREE.CapsuleGeometry(radius, Math.max(0.01, length - radius * 2), 8, 16);
+				const mesh = new THREE.Mesh(geometry, material);
+				mesh.position.copy(a).add(b).multiplyScalar(0.5);
+				mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+				mesh.castShadow = true;
+				mesh.receiveShadow = true;
+				parent.add(mesh);
+				return mesh;
+			}
+
+			function taperedTube(parent, points, radii, material) {
+				const curve = new THREE.CatmullRomCurve3(points.map((point) => new THREE.Vector3(...point)));
+				const tubularSegments = 36;
+				const radialSegments = 16;
+				const frames = curve.computeFrenetFrames(tubularSegments, false);
+				const vertices = [];
+				const indices = [];
+				for (let i = 0; i <= tubularSegments; i += 1) {
+					const t = i / tubularSegments;
+					const radiusPosition = t * (radii.length - 1);
+					const radiusIndex = Math.min(Math.floor(radiusPosition), radii.length - 2);
+					const blend = radiusPosition - radiusIndex;
+					const radius = THREE.MathUtils.lerp(radii[radiusIndex], radii[radiusIndex + 1], blend);
+					const center = curve.getPointAt(t);
+					for (let j = 0; j <= radialSegments; j += 1) {
+						const angle = (j / radialSegments) * Math.PI * 2;
+						const normal = frames.normals[i].clone().multiplyScalar(Math.cos(angle))
+							.addScaledVector(frames.binormals[i], Math.sin(angle));
+						vertices.push(
+							center.x + normal.x * radius,
+							center.y + normal.y * radius,
+							center.z + normal.z * radius,
+						);
+					}
+				}
+				for (let i = 0; i < tubularSegments; i += 1) {
+					for (let j = 0; j < radialSegments; j += 1) {
+						const a = i * (radialSegments + 1) + j;
+						const b = a + radialSegments + 1;
+						indices.push(a, b, a + 1, b, b + 1, a + 1);
+					}
+				}
+				const geometry = new THREE.BufferGeometry();
+				geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+				geometry.setIndex(indices);
+				geometry.computeVertexNormals();
+				const mesh = new THREE.Mesh(geometry, material);
+				mesh.castShadow = true;
+				mesh.receiveShadow = true;
+				parent.add(mesh);
+				return mesh;
+			}
+
+			const character = new THREE.Group();
+			character.scale.setScalar(1);
+			scene.add(character);
+			const legPivots = [];
+			const armPivots = [];
+
+			// Silhouette décontractée, avec des volumes continus et des proportions naturelles
+			blob(character, trousers, [0, 0.89, 0], [0.4, 0.27, 0.29]);
+			[-1, 1].forEach((side) => {
+				const leg = new THREE.Group();
+				leg.position.set(side * 0.22, 0.98, 0);
+				character.add(leg);
+				legPivots.push(leg);
+				taperedTube(leg, [[0, 0, 0], [side * 0.03, -0.4, 0.02], [side * 0.06, -0.76, 0.03]], [0.17, 0.145, 0.12], trousers);
+				blob(leg, shoeSole, [side * 0.06, -0.85, 0.12], [0.28, 0.12, 0.42]);
+				blob(leg, shoe, [side * 0.06, -0.77, 0.1], [0.27, 0.16, 0.38]);
+			});
+
+			// Sweat à capuche avec épaules et taille légèrement ajustées
+			blob(character, hoodieDark, [0, 2.02, -0.22], [0.43, 0.48, 0.24]);
+			lathe(character, hoodie, [
+				[0, 0], [0.36, 0], [0.43, 0.06], [0.45, 0.2], [0.44, 0.48],
+				[0.47, 0.78], [0.55, 1.08], [0.58, 1.23], [0.48, 1.35], [0.27, 1.43], [0, 1.43],
+			], [0, 0.91, 0], [1, 1, 0.78]);
+			[-1, 1].forEach((side) => {
+				const arm = new THREE.Group();
+				arm.position.set(side * 0.49, 2.22, 0);
+				character.add(arm);
+				armPivots.push(arm);
+				taperedTube(arm, [[0, 0, 0], [side * 0.15, -0.5, 0.02], [side * 0.24, -1.14, 0.12]], [0.19, 0.15, 0.105], hoodie);
+				blob(arm, skin, [side * 0.24, -1.31, 0.15], [0.13, 0.17, 0.13]);
+			});
+			capsuleBetween(character, [-0.13, 2.28, 0.35], [-0.1, 1.97, 0.4], 0.016, hoodieLight);
+			capsuleBetween(character, [0.13, 2.28, 0.35], [0.1, 1.97, 0.4], 0.016, hoodieLight);
+			blob(character, hoodieDark, [0, 2.15, 0.29], [0.2, 0.11, 0.06]);
+
+			// Cou et tête
+			blob(character, skin, [0, 2.48, 0], [0.19, 0.28, 0.19]);
+			const head = new THREE.Group();
+			head.position.set(0, 3.16, 0);
+			head.scale.set(0.9, 0.94, 0.92);
+			character.add(head);
+			lathe(head, skin, [
+				[0, -0.68], [0.18, -0.67], [0.31, -0.61], [0.41, -0.47],
+				[0.5, -0.23], [0.55, 0.05], [0.54, 0.31], [0.46, 0.51],
+				[0.29, 0.63], [0, 0.67],
+			], [0, 0, 0], [1, 1, 0.84]);
+			[-1, 1].forEach((side) => {
+				blob(head, skinLight, [side * 0.51, -0.015, 0.01], [0.105, 0.145, 0.075]);
+				blob(head, skinDetail, [side * 0.535, -0.02, 0.072], [0.04, 0.082, 0.014]);
+			});
+
+			// Cheveux courts bouclés : base et petites boucles en volume
+			const hairStyleParts = new THREE.Group();
+			head.add(hairStyleParts);
+			blob(hairStyleParts, hair, [0, 0.42, -0.035], [0.59, 0.35, 0.48]);
+			const curlyHairParts = new THREE.Group();
+			hairStyleParts.add(curlyHairParts);
+			for (let index = 0; index < 8; index += 1) {
+				const centerX = THREE.MathUtils.lerp(-0.37, 0.37, index / 7);
+				const centerY = 0.24 + (1 - Math.abs(centerX) / 0.37) * 0.12;
+				const curlPoints = [];
+				for (let point = 0; point <= 12; point += 1) {
+					const angle = -Math.PI * 0.82 + (point / 12) * Math.PI * 1.64;
+					const x = centerX + Math.cos(angle) * 0.047;
+					const y = centerY + Math.sin(angle) * 0.052;
+					const surface = Math.max(0.08, 1 - (x * x) / (0.59 * 0.59) - ((y - 0.42) ** 2) / (0.35 * 0.35));
+					const z = -0.035 + 0.48 * Math.sqrt(surface) + 0.055;
+					curlPoints.push([x, y, z]);
+				}
+				taperedTube(curlyHairParts, curlPoints, Array(curlPoints.length).fill(0.022), index % 2 === 0 ? hairLight : hair);
+			}
+			const longHairParts = new THREE.Group();
+			head.add(longHairParts);
+			[-1, 1].forEach((side) => {
+				blob(longHairParts, hair, [side * 0.47, -0.1, -0.08], [0.16, 0.38, 0.23]);
+				blob(longHairParts, hairLight, [side * 0.48, -0.35, -0.06], [0.13, 0.2, 0.2]);
+			});
+
+			// Visage tourné vers la caméra : yeux bleus, sourcils et sourire
+			[-1, 1].forEach((side) => {
+				blob(head, white, [side * 0.21, 0.075, 0.428], [0.086, 0.06, 0.027]);
+				blob(head, iris, [side * 0.21, 0.075, 0.452], [0.045, 0.047, 0.014]);
+				blob(head, pupil, [side * 0.21, 0.075, 0.464], [0.021, 0.027, 0.009]);
+				blob(head, white, [side * 0.21 - 0.012, 0.092, 0.473], [0.009, 0.009, 0.006]);
+				capsuleBetween(head, [side * 0.31, 0.19, 0.417], [side * 0.12, 0.205, 0.439], 0.022, hair);
+			});
+			blob(head, skinLight, [0, -0.065, 0.448], [0.05, 0.085, 0.04]);
+			blob(head, skinLight, [0, -0.15, 0.479], [0.058, 0.045, 0.045]);
+			const smileCurve = new THREE.CatmullRomCurve3([
+				new THREE.Vector3(-0.13, -0.31, 0.395),
+				new THREE.Vector3(-0.07, -0.34, 0.41),
+				new THREE.Vector3(0, -0.35, 0.414),
+				new THREE.Vector3(0.07, -0.34, 0.41),
+				new THREE.Vector3(0.13, -0.31, 0.395),
+			]);
+			const smile = new THREE.Mesh(new THREE.TubeGeometry(smileCurve, 24, 0.012, 8, false), mat(0x75483c));
+			head.add(smile);
+			const neutralMouthCurve = new THREE.CatmullRomCurve3([
+				new THREE.Vector3(-0.11, -0.33, 0.401),
+				new THREE.Vector3(0, -0.325, 0.415),
+				new THREE.Vector3(0.11, -0.33, 0.401),
+			]);
+			const neutralMouth = new THREE.Mesh(new THREE.TubeGeometry(neutralMouthCurve, 16, 0.01, 8, false), mat(0x75483c));
+			neutralMouth.visible = false;
+			head.add(neutralMouth);
+			blob(head, skinDetail, [-0.045, -0.19, 0.516], [0.012, 0.009, 0.006]);
+			blob(head, skinDetail, [0.045, -0.19, 0.516], [0.012, 0.009, 0.006]);
+
+			// Sol quadrillé de type repère de développement, avec ombres reçues.
+			const gridCanvas = document.createElement('canvas');
+			gridCanvas.width = 512;
+			gridCanvas.height = 512;
+			const gridContext = gridCanvas.getContext('2d');
+			gridContext.fillStyle = '#ffffff';
+			gridContext.fillRect(0, 0, 512, 512);
+			for (let line = 0; line <= 512; line += 32) {
+				const isMajor = line % 128 === 0;
+				gridContext.strokeStyle = isMajor ? 'rgba(77, 99, 122, 0.32)' : 'rgba(105, 127, 150, 0.2)';
+				gridContext.lineWidth = isMajor ? 2 : 1;
+				gridContext.beginPath();
+				gridContext.moveTo(line + 0.5, 0);
+				gridContext.lineTo(line + 0.5, 512);
+				gridContext.moveTo(0, line + 0.5);
+				gridContext.lineTo(512, line + 0.5);
+				gridContext.stroke();
+			}
+			const gridTexture = new THREE.CanvasTexture(gridCanvas);
+			gridTexture.colorSpace = THREE.SRGBColorSpace;
+			gridTexture.wrapS = gridTexture.wrapT = THREE.RepeatWrapping;
+			gridTexture.repeat.set(16, 16);
+			gridTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+			const floor = new THREE.Mesh(
+				new THREE.PlaneGeometry(200, 200),
+				new THREE.MeshStandardMaterial({ color: 0xe8edf2, map: gridTexture, roughness: 1 }),
+			);
+			floor.rotation.x = -Math.PI / 2;
+			floor.position.y = -0.015;
+			floor.receiveShadow = true;
+			scene.add(floor);
+			floor.visible = !avatarMode;
+
+			const canvas = renderer.domElement;
+			const cameraModeKeys = {
+				'1': 'firstPerson',
+				'2': 'thirdPerson',
+				'3': 'isometric',
+				'4': 'topDown',
+			};
+			const firstPersonPosition = new THREE.Vector3();
+			const firstPersonDirection = new THREE.Vector3();
+			const cameraLookTarget = new THREE.Vector3();
+			function updateCameraProjection() {
+				const aspect = innerWidth / innerHeight;
+				perspectiveCamera.aspect = aspect;
+				perspectiveCamera.updateProjectionMatrix();
+				orthographicCamera.left = (-orthoViewHeight * aspect) / 2;
+				orthographicCamera.right = (orthoViewHeight * aspect) / 2;
+				orthographicCamera.top = orthoViewHeight / 2;
+				orthographicCamera.bottom = -orthoViewHeight / 2;
+				orthographicCamera.updateProjectionMatrix();
+			}
+			function updateFirstPersonCamera() {
+				character.localToWorld(firstPersonPosition.set(0, 3.15, 0));
+				firstPersonDirection.set(
+					Math.sin(fpsLook.yaw) * Math.cos(fpsLook.pitch),
+					Math.sin(fpsLook.pitch),
+					Math.cos(fpsLook.yaw) * Math.cos(fpsLook.pitch),
+			);
+				camera.position.copy(firstPersonPosition);
+				cameraLookTarget.copy(firstPersonPosition).add(firstPersonDirection);
+				camera.up.set(0, 1, 0);
+				camera.lookAt(cameraLookTarget);
+			}
+			function updateOrbitCamera() {
+				if (activeCameraMode === 'firstPerson') {
+					updateFirstPersonCamera();
+					return;
+				}
+				camera.position.setFromSpherical(orbit).add(orbitTarget);
+				if (activeCameraMode === 'topDown') {
+					camera.up.set(Math.sin(orbit.theta), 0, -Math.cos(orbit.theta));
+				} else {
+					camera.up.set(0, 1, 0);
+				}
+				camera.lookAt(orbitTarget);
+			}
+			function setCameraMode(mode) {
+				activeCameraMode = mode;
+				character.visible = mode !== 'firstPerson';
+				camera.up.set(0, 1, 0);
+
+				if (mode === 'firstPerson') {
+					camera = perspectiveCamera;
+					perspectiveCamera.fov = 32;
+					fpsLook.yaw = 0;
+					fpsLook.pitch = -0.08;
+					updateCameraProjection();
+					updateFirstPersonCamera();
+				} else if (mode === 'thirdPerson') {
+					camera = perspectiveCamera;
+					perspectiveCamera.fov = 32;
+					orbitTarget.set(character.position.x, 2.05, character.position.z);
+					orbit.setFromVector3(new THREE.Vector3(2.1, 1.3, -8.3));
+					updateCameraProjection();
+					updateOrbitCamera();
+				} else if (mode === 'isometric') {
+					camera = orthographicCamera;
+					orbitTarget.set(character.position.x, 1.65, character.position.z);
+					orbit.setFromVector3(new THREE.Vector3(7, 6.4, 7));
+					orthographicZoom = 1;
+					orthographicCamera.zoom = orthographicZoom;
+					updateCameraProjection();
+					updateOrbitCamera();
+				} else {
+					camera = orthographicCamera;
+					orbitTarget.set(character.position.x, 0, character.position.z);
+					orbit.set(12, 0.001, 0);
+					orthographicZoom = 1.15;
+					orthographicCamera.zoom = orthographicZoom;
+					updateCameraProjection();
+					updateOrbitCamera();
+				}
+			}
+			const customizer = document.querySelector('#customizer');
+			const customizeToggle = document.querySelector('#customizeToggle');
+			const customizerClose = document.querySelector('#customizerClose');
+			const outfitPalettes = {
+				ocean: { top: '#3d5874', pants: '#303b49' },
+				berry: { top: '#96515e', pants: '#46363e' },
+				forest: { top: '#52745f', pants: '#39483f' },
+				lavender: { top: '#777093', pants: '#464157' },
+				sand: { top: '#a1815b', pants: '#594b3b' },
+			};
+			const hairPalettes = {
+				brown: ['#39271f', '#664a37'],
+				black: ['#211d1a', '#3a302a'],
+				blond: ['#a9814b', '#d2ad71'],
+				copper: ['#78402e', '#ad6747'],
+			};
+			const skinPalettes = {
+				warm: ['#c98f70', '#d8a080'],
+				light: ['#e5b394', '#f0c5a5'],
+				olive: ['#a97556', '#bd8a68'],
+				deep: ['#754b3a', '#93634c'],
+			};
+			const eyePalettes = {
+				blue: '#397596',
+				green: '#4b8064',
+				brown: '#725137',
+				gray: '#7c8b91',
+			};
+			const shoePalettes = {
+				white: ['#e2e1dc', '#b9bec3'],
+				red: ['#9c4545', '#633c3d'],
+				black: ['#30363d', '#1f252b'],
+				mint: ['#8dbbb0', '#588b83'],
+			};
+			function applyCustomization() {
+				const outfit = outfitPalettes[document.querySelector('#outfitSelect').value];
+				const topColor = new THREE.Color(outfit.top);
+				hoodie.color.copy(topColor);
+				hoodieLight.color.copy(topColor).lerp(new THREE.Color(0xffffff), 0.15);
+				hoodieDark.color.copy(topColor).multiplyScalar(0.72);
+				trousers.color.set(outfit.pants);
+
+				const hairColors = hairPalettes[document.querySelector('#hairColorSelect').value];
+				hair.color.set(hairColors[0]);
+				hairLight.color.set(hairColors[1]);
+				const hairStyle = document.querySelector('#hairStyleSelect').value;
+				curlyHairParts.visible = hairStyle !== 'short';
+				longHairParts.visible = hairStyle === 'long';
+
+				const skinColors = skinPalettes[document.querySelector('#skinToneSelect').value];
+				skin.color.set(skinColors[0]);
+				skinLight.color.set(skinColors[1]);
+				skinDetail.color.set(skinColors[0]).multiplyScalar(0.82);
+				iris.color.set(eyePalettes[document.querySelector('#eyeColorSelect').value]);
+
+				const expression = document.querySelector('#expressionSelect').value;
+				smile.visible = expression === 'smile';
+				neutralMouth.visible = expression === 'neutral';
+
+				const shoeColors = shoePalettes[document.querySelector('#shoeColorSelect').value];
+				shoe.color.set(shoeColors[0]);
+				shoeSole.color.set(shoeColors[1]);
+				try {
+					const selectedStyles = [...customizer.querySelectorAll('select')]
+						.map((select) => [select.id, select.value]);
+					localStorage.setItem('characterCustomization', JSON.stringify(Object.fromEntries(selectedStyles)));
+				} catch {
+					// La personnalisation reste active même si le stockage local est indisponible.
+				}
+			}
+			function setCustomizerOpen(isOpen) {
+				customizer.hidden = !isOpen;
+				customizeToggle.setAttribute('aria-expanded', String(isOpen));
+				if (isOpen) document.querySelector('#outfitSelect').focus();
+			}
+			customizeToggle.addEventListener('click', () => setCustomizerOpen(customizer.hidden));
+			customizerClose.addEventListener('click', () => {
+				setCustomizerOpen(false);
+				customizeToggle.focus();
+			});
+			customizer.querySelectorAll('select').forEach((select) => {
+				select.addEventListener('change', applyCustomization);
+			});
+			try {
+				const savedStyles = JSON.parse(localStorage.getItem('characterCustomization') || '{}');
+				customizer.querySelectorAll('select').forEach((select) => {
+					const savedValue = savedStyles[select.id];
+					if ([...select.options].some((option) => option.value === savedValue)) {
+						select.value = savedValue;
+					}
+				});
+			} catch {
+				// Utilise les choix par défaut si les données enregistrées sont invalides ou indisponibles.
+			}
+			applyCustomization();
+			if (pageParams.get('customize') === '1') {
+				customizer.classList.add('avatar-editor-visible');
+				setCustomizerOpen(true);
+			}
+
+			let dragging = false;
+			let previousPointer = { x: 0, y: 0 };
+			const pressedMovementKeys = new Set();
+			const movementKeyNames = new Set(['z', 'q', 's', 'd']);
+			const jumpState = { requested: false, velocity: 0, height: 0 };
+			const cameraForward = new THREE.Vector3();
+			const cameraRight = new THREE.Vector3();
+			const movementDirection = new THREE.Vector3();
+			const worldUp = new THREE.Vector3(0, 1, 0);
+			function moveCharacter(deltaTime) {
+				const forwardAmount = Number(pressedMovementKeys.has('z')) - Number(pressedMovementKeys.has('s'));
+				const strafeAmount = Number(pressedMovementKeys.has('d')) - Number(pressedMovementKeys.has('q'));
+				if (forwardAmount === 0 && strafeAmount === 0) return false;
+
+				if (activeCameraMode === 'firstPerson') {
+					cameraForward.set(Math.sin(fpsLook.yaw), 0, Math.cos(fpsLook.yaw));
+					cameraRight.set(-cameraForward.z, 0, cameraForward.x);
+				} else if (activeCameraMode === 'topDown') {
+					cameraForward.copy(camera.up).setY(0).normalize();
+					cameraRight.set(-cameraForward.z, 0, cameraForward.x);
+				} else {
+					camera.getWorldDirection(cameraForward);
+					cameraForward.y = 0;
+					cameraForward.normalize();
+				cameraRight.crossVectors(worldUp, cameraForward).normalize();
+				}
+				movementDirection.copy(cameraForward).multiplyScalar(forwardAmount)
+					.addScaledVector(cameraRight, strafeAmount);
+				if (movementDirection.lengthSq() > 1) movementDirection.normalize();
+
+				const speed = (pressedMovementKeys.has('shift') ? 5.2 : 2.8) * deltaTime;
+				character.position.x += movementDirection.x * speed;
+				character.position.z += movementDirection.z * speed;
+				character.rotation.y = Math.atan2(movementDirection.x, movementDirection.z);
+				return true;
+			}
+			canvas.addEventListener('pointerdown', (event) => {
+				dragging = true;
+				previousPointer = { x: event.clientX, y: event.clientY };
+				canvas.style.cursor = 'grabbing';
+				canvas.setPointerCapture(event.pointerId);
+			});
+			canvas.addEventListener('pointermove', (event) => {
+				if (!dragging) return;
+				const deltaX = event.clientX - previousPointer.x;
+				const deltaY = event.clientY - previousPointer.y;
+				previousPointer = { x: event.clientX, y: event.clientY };
+				if (activeCameraMode === 'firstPerson') {
+					fpsLook.yaw -= deltaX * 0.004;
+					fpsLook.pitch = THREE.MathUtils.clamp(fpsLook.pitch + deltaY * 0.004, -1.25, 1.25);
+				} else {
+					orbit.theta -= deltaX * 0.006;
+					if (activeCameraMode !== 'topDown') {
+						orbit.phi = THREE.MathUtils.clamp(orbit.phi - deltaY * 0.006, 0.55, 2.45);
+					}
+				}
+				updateOrbitCamera();
+			});
+			function stopDragging(event) {
+				dragging = false;
+				canvas.style.cursor = 'grab';
+				if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+			}
+			canvas.addEventListener('pointerup', stopDragging);
+			canvas.addEventListener('pointercancel', stopDragging);
+			canvas.addEventListener('wheel', (event) => {
+				event.preventDefault();
+				if (activeCameraMode === 'isometric' || activeCameraMode === 'topDown') {
+					orthographicZoom = THREE.MathUtils.clamp(orthographicZoom * Math.exp(-event.deltaY * 0.0008), 0.7, 1.8);
+					orthographicCamera.zoom = orthographicZoom;
+					orthographicCamera.updateProjectionMatrix();
+				} else if (activeCameraMode === 'firstPerson') {
+					perspectiveCamera.fov = THREE.MathUtils.clamp(perspectiveCamera.fov + event.deltaY * 0.025, 24, 55);
+					perspectiveCamera.updateProjectionMatrix();
+				} else {
+					orbit.radius = THREE.MathUtils.clamp(orbit.radius * Math.exp(event.deltaY * 0.0008), 8, 14);
+					updateOrbitCamera();
+				}
+			}, { passive: false });
+			addEventListener('resize', () => {
+				updateCameraProjection();
+				renderer.setSize(innerWidth, innerHeight);
+				renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+			});
+			addEventListener('keydown', (event) => {
+				if (event.target instanceof HTMLElement && event.target.closest('.customizer, .customize-toggle')) return;
+				const key = event.key.toLowerCase();
+				if (movementKeyNames.has(key)) {
+					pressedMovementKeys.add(key);
+					event.preventDefault();
+				}
+				if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+					pressedMovementKeys.add('shift');
+				}
+				if (event.code === 'Space') {
+					event.preventDefault();
+					if (!event.repeat && jumpState.height === 0) jumpState.requested = true;
+				}
+			});
+			addEventListener('keyup', (event) => {
+				pressedMovementKeys.delete(event.key.toLowerCase());
+				if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+					pressedMovementKeys.delete('shift');
+				}
+			});
+			addEventListener('blur', () => {
+				pressedMovementKeys.clear();
+				jumpState.requested = false;
+			});
+			addEventListener('keydown', (event) => {
+				if (event.target instanceof HTMLElement && event.target.closest('.customizer, .customize-toggle')) return;
+				const mode = cameraModeKeys[event.key];
+				if (!mode) return;
+				event.preventDefault();
+				setCameraMode(mode);
+			});
+			addEventListener('keydown', (event) => {
+				if (event.key === 'Escape' && !customizer.hidden) {
+					setCustomizerOpen(false);
+					customizeToggle.focus();
+				}
+			});
+			setCameraMode('thirdPerson');
+			if (avatarMode) {
+				orbitTarget.set(0, 2.05, 0);
+				orbit.setFromVector3(new THREE.Vector3(0.35, 0.55, 8.3));
+				updateOrbitCamera();
+			}
+
+			const startTime = performance.now();
+			let previousFrameTime = startTime;
+			let walkCycle = 0;
+			let walkBlend = 0;
+			function animate() {
+				const now = performance.now();
+				const deltaTime = Math.min((now - previousFrameTime) / 1000, 0.05);
+				previousFrameTime = now;
+				const time = (now - startTime) / 1000;
+				if (jumpState.requested && jumpState.height === 0) {
+					jumpState.velocity = 5.6;
+					jumpState.requested = false;
+				}
+				if (jumpState.velocity !== 0 || jumpState.height > 0) {
+					jumpState.velocity -= 15 * deltaTime;
+					jumpState.height = Math.max(0, jumpState.height + jumpState.velocity * deltaTime);
+					if (jumpState.height === 0) jumpState.velocity = 0;
+				}
+				const isMoving = moveCharacter(deltaTime);
+				walkBlend += ((isMoving ? 1 : 0) - walkBlend) * Math.min(1, deltaTime * 9);
+				const isRunning = isMoving && pressedMovementKeys.has('shift');
+				if (isMoving) walkCycle += deltaTime * (isRunning ? 13 : 9.5);
+				const gait = Math.sin(walkCycle);
+				const airborneBlend = jumpState.height > 0.06 ? 1 : 0;
+				legPivots.forEach((leg, index) => {
+					const phase = index === 0 ? 0 : Math.PI;
+					leg.rotation.x = Math.sin(walkCycle + phase) * (isRunning ? 0.58 : 0.42) * walkBlend
+						- airborneBlend * 0.18;
+				});
+				armPivots.forEach((arm, index) => {
+					const phase = index === 0 ? Math.PI : 0;
+					arm.rotation.x = Math.sin(walkCycle + phase) * (isRunning ? 0.42 : 0.3) * walkBlend
+						- airborneBlend * 0.22;
+					arm.rotation.z = (index === 0 ? -1 : 1)
+						* ((0.035 + Math.abs(gait) * 0.025) * walkBlend + airborneBlend * 0.12);
+				});
+				character.position.y = jumpState.height
+					+ Math.abs(Math.sin(walkCycle * 2)) * 0.035 * walkBlend * (1 - airborneBlend);
+				head.rotation.z = Math.sin(time * 0.8) * 0.008 - gait * 0.012 * walkBlend;
+				character.rotation.z = gait * 0.018 * walkBlend * (1 - airborneBlend);
+				if (activeCameraMode === 'firstPerson') {
+					updateFirstPersonCamera();
+				} else {
+					orbitTarget.x = character.position.x;
+					orbitTarget.z = character.position.z;
+					updateOrbitCamera();
+				}
+				renderer.render(scene, camera);
+				requestAnimationFrame(animate);
+			}
+			animate();
+		</script>
+	</body>
+</html>

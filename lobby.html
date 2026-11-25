@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#10121b" />
+  <title>Playground — Lobby</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #f3f5fa; background: #10121b; --muted: #8d93a5; --line: #ffffff10; --panel: #191c27; --purple: #b7a0ff; }
+    * { box-sizing: border-box; }
+    body { min-width: 320px; min-height: 100vh; margin: 0; background: #10121b; }
+    button, input { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    .topbar { position: sticky; z-index: 4; top: 0; display: flex; height: 70px; align-items: center; gap: 20px; padding: 0 27px; border-bottom: 1px solid var(--line); background: #10121bee; backdrop-filter: blur(16px); }
+    .brand { display: flex; flex: 1; align-items: center; gap: 10px; color: #f8f6ff; text-decoration: none; }
+    .brand-mark { display: grid; width: 35px; height: 35px; place-items: center; border-radius: 12px; background: linear-gradient(145deg,#c8b3ff,#8062e8); color: #251b3b; font-size: 19px; font-weight: 900; box-shadow: 0 5px 20px #8566e444; }
+    .brand-name { font-size: 18px; font-weight: 820; letter-spacing: -.055em; }
+    .top-actions { display: flex; align-items: center; gap: 12px; }
+    .currency { display: flex; height: 36px; align-items: center; gap: 7px; padding: 0 12px; border: 1px solid #303341; border-radius: 11px; background: #1a1d28; color: #d7d9e3; font-size: 12px; font-weight: 700; }
+    .currency span { color: #ffd879; }
+    .profile-button { position: relative; display: grid; width: 45px; height: 45px; overflow: hidden; place-items: center; border: 2px solid #b6a0ff; border-radius: 50%; background: #25273a; }
+    .profile-button .mini-avatar { width: 100%; height: 100%; overflow: visible; pointer-events: none; transform: translateY(3px) scale(1.13); }
+    .mini-avatar { --avatar-shirt: #3d5874; --avatar-shirt-shade: #31475f; --avatar-pants: #303b49; --avatar-shoes: #e2e1dc; --avatar-soles: #b9bec3; --avatar-skin: #c98f70; --avatar-skin-light: #d8a080; --avatar-hair: #39271f; --avatar-hair-light: #664a37; --avatar-iris: #397596; --avatar-mouth: #75483c; }
+    .mini-avatar .avatar-pants { fill: var(--avatar-pants); }
+    .mini-avatar .avatar-shoes { fill: var(--avatar-shoes); }
+    .mini-avatar .avatar-soles { fill: var(--avatar-soles); }
+    .mini-avatar .avatar-shirt,.mini-avatar .avatar-arms { fill: var(--avatar-shirt); }
+    .mini-avatar .avatar-shirt-shade { fill: color-mix(in srgb,var(--avatar-shirt) 72%,black); }
+    .mini-avatar .avatar-shirt-detail { stroke: color-mix(in srgb,var(--avatar-shirt) 38%,white); }
+    .mini-avatar .avatar-hands,.mini-avatar .avatar-neck { fill: var(--avatar-skin); }
+    .mini-avatar .avatar-ears { fill: var(--avatar-skin-light); }
+    .mini-avatar .avatar-face { fill: var(--avatar-skin); }
+    .mini-avatar .avatar-hair-base,.mini-avatar .avatar-hair-long { fill: var(--avatar-hair); }
+    .mini-avatar .avatar-hair-curls { fill: var(--avatar-hair-light); }
+    .mini-avatar .avatar-iris { fill: var(--avatar-iris); }
+    .mini-avatar .avatar-nose,.mini-avatar .avatar-mouth-smile,.mini-avatar .avatar-mouth-neutral { stroke: var(--avatar-mouth); }
+    .mini-avatar .avatar-hair-curls,.mini-avatar .avatar-hair-long,.mini-avatar .avatar-mouth-neutral { display: none; }
+    .profile-button::after { position: absolute; right: 0; bottom: 0; width: 10px; height: 10px; border: 2px solid #10121b; border-radius: 50%; background: #76d9a3; content: ""; }
+    .layout { display: grid; min-height: calc(100vh - 70px); grid-template-columns: 220px minmax(0,1fr); }
+    .sidebar { position: sticky; top: 70px; align-self: start; height: calc(100vh - 70px); padding: 23px 14px; border-right: 1px solid var(--line); background: #141620; }
+    .side-label { margin: 0 0 10px 12px; color: #70768a; font-size: 10px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+    .side-nav { display: grid; gap: 5px; }
+    .nav-button { display: flex; width: 100%; height: 42px; align-items: center; gap: 12px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: #a6aabb; text-align: left; font-size: 13px; font-weight: 650; transition: .16s ease; }
+    .nav-button:hover { background: #20232f; color: white; }
+    .nav-button.active { background: #282337; color: #d9caff; }
+    .nav-icon { display: grid; width: 21px; place-items: center; color: #aeb3c3; font-size: 16px; }
+    .nav-button.active .nav-icon { color: #bea8ff; }
+    .side-divider { height: 1px; margin: 22px 4px; background: var(--line); }
+    .profile-card { margin: 26px 4px 0; padding: 12px; border: 1px solid #343044; border-radius: 15px; background: linear-gradient(145deg,#242033,#191b27); }
+    .profile-preview { display: flex; min-height: 86px; align-items: center; gap: 10px; }
+    .profile-preview-frame { display: grid; width: 68px; height: 82px; flex: 0 0 68px; overflow: hidden; place-items: center; border-radius: 13px; background: radial-gradient(circle at 50% 30%,#596187,#25283b 72%); }
+    .profile-preview-frame .mini-avatar { width: 100%; height: 100%; overflow: visible; pointer-events: none; transform: translateY(5px) scale(1.15); }
+    .profile-details { min-width: 0; }
+    .profile-name { display: block; overflow: hidden; font-size: 12px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+    .profile-handle { display: block; margin-top: 3px; color: #9298a9; font-size: 10px; }
+    .edit-avatar { width: 100%; height: 33px; margin-top: 10px; border: 1px solid #4b4164; border-radius: 9px; background: #30283e; color: #dfd4ff; font-size: 10px; font-weight: 750; transition: .16s ease; }
+    .edit-avatar:hover { border-color: #9c83e7; background: #3b3150; }
+    .content { width: 100%; max-width: 1300px; margin: 0 auto; padding: 37px clamp(22px,4vw,58px) 60px; }
+    .page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 22px; }
+    .eyebrow { margin: 0 0 7px; color: #b4a1ed; font-size: 10px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(29px,4vw,40px); font-weight: 820; letter-spacing: -.06em; }
+    .heading-subtitle { margin: 9px 0 0; color: var(--muted); font-size: 13px; }
+    .friends-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 13px; padding: 15px 17px; border: 1px solid #292c38; border-radius: 15px 15px 0 0; background: #191b25; }
+    .friends-tabs { display: flex; align-items: center; gap: 18px; }
+    .friends-tab { position: relative; padding: 4px 0; border: 0; background: transparent; color: #959bad; font-size: 12px; font-weight: 700; }
+    .friends-tab.active { color: #f3f0ff; }
+    .friends-tab.active::after { position: absolute; right: 0; bottom: -12px; left: 0; height: 2px; border-radius: 2px; background: #b7a0ff; content: ""; }
+    .friend-count { margin-left: 5px; color: #7d8293; font-weight: 550; }
+    .friend-search { width: min(230px,40vw); height: 34px; padding: 0 11px; border: 1px solid #303341; border-radius: 9px; outline: none; background: #11131c; color: #f3f5fa; font-size: 11px; }
+    .friend-search:focus { border-color: #8d73da; box-shadow: 0 0 0 3px #a98cff20; }
+    .friends-panel { display: grid; min-height: 370px; place-items: center; padding: 35px 20px; border: 1px solid #292c38; border-top: 0; border-radius: 0 0 17px 17px; background: radial-gradient(ellipse at 50% 45%,#202231 0%,#191b25 56%); text-align: center; }
+    .empty-friends { max-width: 360px; }
+    .empty-illustration { position: relative; display: grid; width: 120px; height: 110px; margin: 0 auto 21px; place-items: center; }
+    .empty-illustration::before { position: absolute; inset: 9px 5px 2px; border: 1px solid #ffffff0d; border-radius: 34px; background: linear-gradient(145deg,#272638,#1d202c); content: ""; transform: rotate(-7deg); }
+    .friend-shape { position: relative; display: flex; align-items: flex-end; justify-content: center; }
+    .friend-shape span { display: grid; width: 42px; height: 42px; place-items: center; border: 3px solid #252635; border-radius: 50%; background: linear-gradient(145deg,#c2a8ff,#816ac4); font-size: 19px; }
+    .friend-shape span + span { margin-left: -10px; background: linear-gradient(145deg,#81d7cb,#4e8f91); }
+    .empty-friends h2 { margin: 0; font-size: 17px; letter-spacing: -.025em; }
+    .empty-friends p { margin: 8px 0 18px; color: #9298a9; font-size: 12px; line-height: 1.65; }
+    .invite-button { height: 37px; padding: 0 14px; border: 1px solid #554672; border-radius: 10px; background: #302740; color: #e2d7ff; font-size: 11px; font-weight: 750; transition: .16s ease; }
+    .invite-button:hover { border-color: #9c83e7; background: #3b3150; }
+    .below-note { margin: 17px 0 0; color: #6f7588; font-size: 10px; }
+    .profile-dialog { width: min(820px,calc(100vw - 28px)); height: min(680px,calc(100vh - 28px)); max-width: none; max-height: none; padding: 0; overflow: hidden; border: 1px solid #ffffff1a; border-radius: 19px; background: #191c27; box-shadow: 0 24px 90px #05060bc0; }
+    .profile-dialog::backdrop { background: #080910c9; backdrop-filter: blur(6px); }
+    .dialog-header { position: absolute; z-index: 2; top: 12px; right: 14px; left: 18px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+    .dialog-header h2 { margin: 0; padding: 7px 10px; border-radius: 9px; background: #151721bd; font-size: 13px; }
+    .dialog-close { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #ffffff20; border-radius: 10px; background: #151721d9; color: #fff; font-size: 20px; pointer-events: auto; }
+    .profile-editor-frame { width: 100%; height: 100%; border: 0; background: #e8edf2; }
+    .toast { position: fixed; z-index: 8; right: 20px; bottom: 20px; max-width: min(360px,calc(100vw - 40px)); padding: 12px 15px; border: 1px solid #4a405e; border-radius: 12px; background: #242130; color: #e7e0f6; box-shadow: 0 12px 30px #0005; font-size: 12px; opacity: 0; pointer-events: none; transform: translateY(8px); transition: .2s ease; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    @media (max-width: 820px) {
+      .topbar { padding: 0 18px; }
+      .layout { grid-template-columns: 68px minmax(0,1fr); }
+      .sidebar { padding: 18px 8px; }
+      .side-label,.nav-button span:last-child,.profile-card,.side-divider { display: none; }
+      .nav-button { justify-content: center; padding: 0; }
+      .nav-icon { width: auto; font-size: 18px; }
+      .content { padding: 28px 20px 46px; }
+    }
+    @media (max-width: 540px) {
+      .topbar { height: 62px; padding: 0 12px; }
+      .brand-mark { width: 32px; height: 32px; }
+      .brand-name { font-size: 16px; }
+      .layout { min-height: calc(100vh - 62px); grid-template-columns: 54px minmax(0,1fr); }
+      .sidebar { top: 62px; height: calc(100vh - 62px); padding: 14px 5px; }
+      .content { padding: 24px 12px 36px; }
+      .page-heading { align-items: flex-start; }
+      .heading-subtitle { max-width: 260px; font-size: 11px; }
+      .friends-toolbar { align-items: flex-start; flex-direction: column; padding: 13px; }
+      .friend-search { width: 100%; }
+      .friends-tabs { gap: 14px; }
+      .friends-panel { min-height: 340px; }
+      .currency { width: 36px; justify-content: center; padding: 0; font-size: 0; }
+      .currency span { font-size: 15px; }
+      .top-actions { gap: 8px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *,*::before,*::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#home" aria-label="Playground, accueil"><span class="brand-mark" aria-hidden="true">P</span><span class="brand-name">playground</span></a>
+    <div class="top-actions">
+      <div class="currency" aria-label="Solde : 250 pièces"><span aria-hidden="true">✦</span> 250</div>
+      <button class="profile-button" id="profileButton" type="button" aria-label="Personnaliser mon personnage">
+        <svg class="mini-avatar" viewBox="0 0 120 160" role="img" aria-label="Avatar du personnage">
+          <g class="avatar-shadow" fill="#090b12" opacity=".24"><ellipse cx="60" cy="153" rx="33" ry="5"/></g>
+          <g class="avatar-pants" fill="#303b49"><path d="M39 116h19l-2 28H40z"/><path d="M62 116h19l1 28H63z"/></g>
+          <g class="avatar-shoes" fill="#e2e1dc"><path d="M37 139h20q5 0 5 6v5H31q0-8 6-11z"/><path d="M64 145q0-6 6-6h14q7 2 7 11H64z"/></g>
+          <g class="avatar-soles" fill="#b9bec3"><path d="M31 148h31v4H31z"/><path d="M64 148h27v4H64z"/></g>
+          <path class="avatar-shirt" fill="#3d5874" d="M39 79q5-7 14-8h14q10 1 15 8l12 10-7 10-5-4v24q-22 8-46 0V95l-5 4-7-10z"/>
+          <path class="avatar-shirt-shade" fill="#31475f" d="M43 81q17 7 34 0l6 8q-8 10-23 10T37 89z"/>
+          <path class="avatar-shirt-detail" fill="none" stroke="#9db1c4" stroke-width="1.3" stroke-linecap="round" d="M55 91v13m10-13v13"/>
+          <path class="avatar-arms" fill="#3d5874" d="M39 82 30 88l-9 32q-1 5 4 6t7-4l11-29zm42 0 9 6 9 32q1 5-4 6t-7-4L77 93z"/>
+          <g class="avatar-hands" fill="#c98f70"><ellipse cx="24" cy="125" rx="5" ry="7"/><ellipse cx="96" cy="125" rx="5" ry="7"/></g>
+          <path class="avatar-neck" fill="#c98f70" d="M51 69h18v17q-9 7-18 0z"/>
+          <g class="avatar-ears" fill="#d8a080"><ellipse cx="37" cy="49" rx="6" ry="9"/><ellipse cx="83" cy="49" rx="6" ry="9"/></g>
+          <path class="avatar-face" fill="#c98f70" d="M39 34q1-18 21-18t21 18l-3 29q-3 17-18 18T42 63z"/>
+          <path class="avatar-hair-base" fill="#39271f" d="M38 42q-4-26 13-31 19-9 34 5 8 8 5 26-9-9-19-9-17 1-33 9z"/>
+          <g class="avatar-hair-curls" fill="#664a37"><circle cx="43" cy="25" r="7"/><circle cx="53" cy="17" r="7"/><circle cx="64" cy="15" r="7"/><circle cx="75" cy="19" r="7"/><circle cx="83" cy="28" r="7"/></g>
+          <g class="avatar-hair-long" fill="#39271f"><path d="M39 38q-8 24 0 43l9-3-3-38zm42 0q8 24 0 43l-9-3 3-38z"/></g>
+          <g class="avatar-eyes"><ellipse cx="50" cy="48" rx="4.2" ry="3.5" fill="#f2eee7"/><ellipse cx="70" cy="48" rx="4.2" ry="3.5" fill="#f2eee7"/><circle class="avatar-iris" cx="51" cy="48" r="2.1" fill="#397596"/><circle class="avatar-iris" cx="71" cy="48" r="2.1" fill="#397596"/><circle cx="51" cy="48" r="1" fill="#18252c"/><circle cx="71" cy="48" r="1" fill="#18252c"/></g>
+          <path class="avatar-nose" d="m60 49-2 9q2 2 5 0" fill="none" stroke="#a87359" stroke-width="1.6" stroke-linecap="round"/>
+          <path class="avatar-mouth-smile" d="M53 65q7 7 14 0" fill="none" stroke="#75483c" stroke-width="1.8" stroke-linecap="round"/>
+          <path class="avatar-mouth-neutral" d="M54 66h12" fill="none" stroke="#75483c" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+  <div class="layout" id="home">
+    <aside class="sidebar" aria-label="Navigation principale">
+      <p class="side-label">Communauté</p>
+      <nav class="side-nav">
+        <button class="nav-button active" type="button" data-nav="friends"><span class="nav-icon" aria-hidden="true">♧</span><span>Amis</span></button>
+        <button class="nav-button" type="button" data-nav="requests"><span class="nav-icon" aria-hidden="true">＋</span><span>Demandes</span></button>
+      </nav>
+      <div class="side-divider"></div>
+      <p class="side-label">Mon compte</p>
+      <nav class="side-nav"><button class="nav-button" id="sidebarProfile" type="button"><span class="nav-icon" aria-hidden="true">◉</span><span>Mon personnage</span></button></nav>
+      <section class="profile-card" aria-label="Mon personnage">
+        <div class="profile-preview">
+          <div class="profile-preview-frame">
+            <svg class="mini-avatar" viewBox="0 0 120 160" role="img" aria-label="Aperçu de l’avatar">
+              <g fill="#090b12" opacity=".24"><ellipse cx="60" cy="153" rx="33" ry="5"/></g>
+              <g class="avatar-pants" fill="#303b49"><path d="M39 116h19l-2 28H40z"/><path d="M62 116h19l1 28H63z"/></g>
+              <g class="avatar-shoes" fill="#e2e1dc"><path d="M37 139h20q5 0 5 6v5H31q0-8 6-11z"/><path d="M64 145q0-6 6-6h14q7 2 7 11H64z"/></g>
+              <g class="avatar-soles" fill="#b9bec3"><path d="M31 148h31v4H31z"/><path d="M64 148h27v4H64z"/></g>
+              <path class="avatar-shirt" fill="#3d5874" d="M39 79q5-7 14-8h14q10 1 15 8l12 10-7 10-5-4v24q-22 8-46 0V95l-5 4-7-10z"/>
+              <path class="avatar-shirt-shade" fill="#31475f" d="M43 81q17 7 34 0l6 8q-8 10-23 10T37 89z"/>
+              <path class="avatar-shirt-detail" fill="none" stroke="#9db1c4" stroke-width="1.3" stroke-linecap="round" d="M55 91v13m10-13v13"/>
+              <path class="avatar-arms" fill="#3d5874" d="M39 82 30 88l-9 32q-1 5 4 6t7-4l11-29zm42 0 9 6 9 32q1 5-4 6t-7-4L77 93z"/>
+              <g class="avatar-hands" fill="#c98f70"><ellipse cx="24" cy="125" rx="5" ry="7"/><ellipse cx="96" cy="125" rx="5" ry="7"/></g>
+              <path class="avatar-neck" fill="#c98f70" d="M51 69h18v17q-9 7-18 0z"/>
+              <g class="avatar-ears" fill="#d8a080"><ellipse cx="37" cy="49" rx="6" ry="9"/><ellipse cx="83" cy="49" rx="6" ry="9"/></g>
+              <path class="avatar-face" fill="#c98f70" d="M39 34q1-18 21-18t21 18l-3 29q-3 17-18 18T42 63z"/>
+              <path class="avatar-hair-base" fill="#39271f" d="M38 42q-4-26 13-31 19-9 34 5 8 8 5 26-9-9-19-9-17 1-33 9z"/>
+              <g class="avatar-hair-curls" fill="#664a37"><circle cx="43" cy="25" r="7"/><circle cx="53" cy="17" r="7"/><circle cx="64" cy="15" r="7"/><circle cx="75" cy="19" r="7"/><circle cx="83" cy="28" r="7"/></g>
+              <g class="avatar-hair-long" fill="#39271f"><path d="M39 38q-8 24 0 43l9-3-3-38zm42 0q8 24 0 43l-9-3 3-38z"/></g>
+              <g class="avatar-eyes"><ellipse cx="50" cy="48" rx="4.2" ry="3.5" fill="#f2eee7"/><ellipse cx="70" cy="48" rx="4.2" ry="3.5" fill="#f2eee7"/><circle class="avatar-iris" cx="51" cy="48" r="2.1" fill="#397596"/><circle class="avatar-iris" cx="71" cy="48" r="2.1" fill="#397596"/><circle cx="51" cy="48" r="1" fill="#18252c"/><circle cx="71" cy="48" r="1" fill="#18252c"/></g>
+              <path class="avatar-nose" d="m60 49-2 9q2 2 5 0" fill="none" stroke="#a87359" stroke-width="1.6" stroke-linecap="round"/>
+              <path class="avatar-mouth-smile" d="M53 65q7 7 14 0" fill="none" stroke="#75483c" stroke-width="1.8" stroke-linecap="round"/>
+              <path class="avatar-mouth-neutral" d="M54 66h12" fill="none" stroke="#75483c" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="profile-details"><strong class="profile-name">Mon personnage</strong><span class="profile-handle">@joueur</span></div>
+        </div>
+        <button class="edit-avatar" type="button" data-open-customizer>Personnaliser l’avatar</button>
+      </section>
+    </aside>
+    <main class="content">
+      <div class="page-heading">
+        <div><p class="eyebrow">Ta communauté</p><h1 id="pageTitle">Amis</h1><p class="heading-subtitle" id="pageSubtitle">Retrouve tes amis et vois quand ils sont en ligne.</p></div>
+      </div>
+      <section aria-label="Liste d’amis">
+        <div class="friends-toolbar">
+          <div class="friends-tabs" role="tablist" aria-label="Liste des amis">
+            <button class="friends-tab active" id="friendsTab" type="button" role="tab" aria-selected="true">Amis<span class="friend-count">0</span></button>
+            <button class="friends-tab" id="requestsTab" type="button" role="tab" aria-selected="false">Demandes<span class="friend-count">0</span></button>
+          </div>
+          <input class="friend-search" id="friendSearch" type="search" placeholder="Rechercher un ami" aria-label="Rechercher un ami" />
+        </div>
+        <div class="friends-panel" id="friendsPanel" role="tabpanel" aria-labelledby="friendsTab">
+          <div class="empty-friends">
+            <div class="empty-illustration" aria-hidden="true"><div class="friend-shape"><span>☺</span><span>✦</span></div></div>
+            <h2 id="emptyTitle">Ta liste d’amis est vide</h2>
+            <p id="emptyDescription">Les joueurs que tu ajoutes apparaîtront ici. Tu pourras les rejoindre dans leurs jeux et partager tes aventures.</p>
+            <button class="invite-button" id="inviteButton" type="button">＋ &nbsp;Ajouter un ami</button>
+          </div>
+        </div>
+      </section>
+      <p class="below-note">Les expériences apparaîtront ici quand les jeux seront prêts.</p>
+    </main>
+  </div>
+  <dialog class="profile-dialog" id="profileDialog" aria-labelledby="profileDialogTitle">
+    <div class="dialog-header"><h2 id="profileDialogTitle">Personnaliser mon personnage</h2><button class="dialog-close" id="closeProfileDialog" type="button" aria-label="Fermer">×</button></div>
+    <iframe class="profile-editor-frame" id="profileEditorFrame" title="Personnalisation du personnage"></iframe>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script>
+    const profileDialog = document.querySelector('#profileDialog');
+    const profileEditorFrame = document.querySelector('#profileEditorFrame');
+    const toast = document.querySelector('#toast');
+    const outfitPalettes = {
+      ocean: { shirt: '#3d5874', pants: '#303b49' }, berry: { shirt: '#96515e', pants: '#46363e' },
+      forest: { shirt: '#52745f', pants: '#39483f' }, lavender: { shirt: '#777093', pants: '#464157' },
+      sand: { shirt: '#a1815b', pants: '#594b3b' },
+    };
+    const hairPalettes = { brown: ['#39271f','#664a37'], black: ['#211d1a','#3a302a'], blond: ['#a9814b','#d2ad71'], copper: ['#78402e','#ad6747'] };
+    const skinPalettes = { warm: ['#c98f70','#d8a080'], light: ['#e5b394','#f0c5a5'], olive: ['#a97556','#bd8a68'], deep: ['#754b3a','#93634c'] };
+    const eyePalettes = { blue: '#397596', green: '#4b8064', brown: '#725137', gray: '#7c8b91' };
+    const shoePalettes = { white: ['#e2e1dc','#b9bec3'], red: ['#9c4545','#633c3d'], black: ['#30363d','#1f252b'], mint: ['#8dbbb0','#588b83'] };
+    let toastTimer;
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
+    }
+    function updateAvatarIllustrations() {
+      let styles = {};
+      try { styles = JSON.parse(localStorage.getItem('characterCustomization') || '{}'); } catch { styles = {}; }
+      const outfit = outfitPalettes[styles.outfitSelect] || outfitPalettes.ocean;
+      const hair = hairPalettes[styles.hairColorSelect] || hairPalettes.brown;
+      const skin = skinPalettes[styles.skinToneSelect] || skinPalettes.warm;
+      const shoes = shoePalettes[styles.shoeColorSelect] || shoePalettes.white;
+      const styleColors = {
+        '--avatar-shirt': outfit.shirt,
+        '--avatar-pants': outfit.pants,
+        '--avatar-shoes': shoes[0],
+        '--avatar-soles': shoes[1],
+        '--avatar-skin': skin[0],
+        '--avatar-skin-light': skin[1],
+        '--avatar-hair': hair[0],
+        '--avatar-hair-light': hair[1],
+        '--avatar-iris': eyePalettes[styles.eyeColorSelect] || eyePalettes.blue,
+      };
+      document.querySelectorAll('.mini-avatar').forEach((avatar) => {
+        Object.entries(styleColors).forEach(([name, value]) => avatar.style.setProperty(name, value));
+        const isLong = styles.hairStyleSelect === 'long';
+        const isCurly = !styles.hairStyleSelect || styles.hairStyleSelect === 'curly';
+        avatar.querySelector('.avatar-hair-curls').style.display = isCurly ? 'block' : 'none';
+        avatar.querySelector('.avatar-hair-long').style.display = isLong ? 'block' : 'none';
+        avatar.querySelector('.avatar-mouth-smile').style.display = styles.expressionSelect === 'neutral' ? 'none' : 'block';
+        avatar.querySelector('.avatar-mouth-neutral').style.display = styles.expressionSelect === 'neutral' ? 'block' : 'none';
+      });
+    }
+    function openCharacterCustomizer() {
+      if (!profileEditorFrame.hasAttribute('src')) profileEditorFrame.src = '/character.html?avatar=1&customize=1';
+      profileDialog.showModal();
+    }
+    document.querySelector('#profileButton').addEventListener('click', openCharacterCustomizer);
+    document.querySelector('#sidebarProfile').addEventListener('click', openCharacterCustomizer);
+    document.querySelectorAll('[data-open-customizer]').forEach((button) => button.addEventListener('click', openCharacterCustomizer));
+    document.querySelector('#closeProfileDialog').addEventListener('click', () => profileDialog.close());
+    profileDialog.addEventListener('click', (event) => {
+      if (event.target === profileDialog) profileDialog.close();
+    });
+    document.querySelector('#inviteButton').addEventListener('click', () => showToast('Les invitations d’amis arriveront bientôt.'));
+    document.querySelector('#friendSearch').addEventListener('input', (event) => {
+      const hasSearch = Boolean(event.target.value.trim());
+      document.querySelector('#emptyTitle').textContent = hasSearch ? 'Aucun joueur trouvé' : 'Ta liste d’amis est vide';
+      document.querySelector('#emptyDescription').textContent = hasSearch
+        ? 'La recherche de joueurs sera disponible quand les comptes seront activés.'
+        : 'Les joueurs que tu ajoutes apparaîtront ici. Tu pourras les rejoindre dans leurs jeux et partager tes aventures.';
+    });
+    function showFriendsTab(tab) {
+      const isRequests = tab === 'requests';
+      document.querySelector('#friendsTab').classList.toggle('active', !isRequests);
+      document.querySelector('#friendsTab').setAttribute('aria-selected', String(!isRequests));
+      document.querySelector('#requestsTab').classList.toggle('active', isRequests);
+      document.querySelector('#requestsTab').setAttribute('aria-selected', String(isRequests));
+      document.querySelector('#pageTitle').textContent = isRequests ? 'Demandes d’amis' : 'Amis';
+      document.querySelector('#pageSubtitle').textContent = isRequests ? 'Les demandes reçues apparaîtront ici.' : 'Retrouve tes amis et vois quand ils sont en ligne.';
+      document.querySelector('#emptyTitle').textContent = isRequests ? 'Aucune demande en attente' : 'Ta liste d’amis est vide';
+      document.querySelector('#emptyDescription').textContent = isRequests
+        ? 'Quand quelqu’un t’enverra une invitation, tu pourras l’accepter ici.'
+        : 'Les joueurs que tu ajoutes apparaîtront ici. Tu pourras les rejoindre dans leurs jeux et partager tes aventures.';
+      document.querySelector('#inviteButton').hidden = isRequests;
+      document.querySelector('#friendsPanel').setAttribute('aria-labelledby', isRequests ? 'requestsTab' : 'friendsTab');
+    }
+    document.querySelector('#friendsTab').addEventListener('click', () => showFriendsTab('friends'));
+    document.querySelector('#requestsTab').addEventListener('click', () => showFriendsTab('requests'));
+    document.querySelector('[data-nav="friends"]').addEventListener('click', () => showFriendsTab('friends'));
+    document.querySelector('[data-nav="requests"]').addEventListener('click', () => showFriendsTab('requests'));
+    document.querySelector('#sidebarProfile').addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') openCharacterCustomizer();
+    });
+    document.querySelector('#profileDialog').addEventListener('close', updateAvatarIllustrations);
+    updateAvatarIllustrations();
+  </script>
+</body>
+</html>
