@@ -175,6 +175,11 @@
 
 			const pageParams = new URLSearchParams(location.search);
 			const avatarMode = pageParams.get('avatar') === '1';
+			const multiplayerGameId = pageParams.get('game');
+			const multiplayerRoomId = pageParams.get('room');
+			let multiplayerSocket = null;
+			const remotePlayers = new Map();
+			const remotePlayerObjects = new Map();
 			if (avatarMode) document.body.classList.add('avatar-mode');
 
 			const scene = new THREE.Scene();
@@ -361,6 +366,58 @@
 			const character = new THREE.Group();
 			character.scale.setScalar(1);
 			scene.add(character);
+
+			function createRemotePlayer(player) {
+				const group = new THREE.Group();
+				const body = new THREE.Mesh(
+					new THREE.CapsuleGeometry(0.42, 1.15, 6, 12),
+					new THREE.MeshStandardMaterial({ color: 0x8f7ad8, roughness: 0.75 })
+				);
+				body.position.y = 1.25;
+				group.add(body);
+				group.userData.userId = player.userId;
+				remotePlayerObjects.set(player.userId, group);
+				scene.add(group);
+				return group;
+			}
+			function updateRemotePlayer(player) {
+				remotePlayers.set(player.userId, player);
+				const group = remotePlayerObjects.get(player.userId) || createRemotePlayer(player);
+				group.position.set(player.position.x, player.position.y, player.position.z);
+				group.rotation.y = player.rotation;
+			}
+			if (multiplayerGameId && multiplayerRoomId) {
+				const socketUrl = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/multiplayer`;
+				multiplayerSocket = new WebSocket(socketUrl);
+				multiplayerSocket.addEventListener('open', () => {
+					multiplayerSocket.send(JSON.stringify({ type: 'join', gameId: multiplayerGameId, roomId: multiplayerRoomId }));
+				});
+				multiplayerSocket.addEventListener('message', (event) => {
+					let message;
+					try { message = JSON.parse(event.data); } catch { return; }
+					if (message.type === 'joined') {
+						message.players.forEach(updateRemotePlayer);
+					}
+					if (message.type === 'playerJoined' || message.type === 'playerState') updateRemotePlayer(message.player);
+					if (message.type === 'playerLeft') {
+						const object = remotePlayerObjects.get(message.userId);
+						if (object) scene.remove(object);
+						remotePlayerObjects.delete(message.userId);
+						remotePlayers.delete(message.userId);
+					}
+				});
+				addEventListener('beforeunload', () => multiplayerSocket?.close());
+			}
+			const playStartedAt = Date.now();
+			setInterval(() => {
+				const seconds = Math.max(1, Math.round((Date.now() - playStartedAt) / 1000));
+				fetch('/api/stats', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					credentials: 'same-origin',
+					body: JSON.stringify({ gameId: multiplayerGameId || 'avatar-preview', seconds: 30 }),
+				}).catch(() => {});
+			}, 30000);
 			const legPivots = [];
 			const armPivots = [];
 
@@ -647,7 +704,14 @@
 				try {
 					const selectedStyles = [...customizer.querySelectorAll('select')]
 						.map((select) => [select.id, select.value]);
-					localStorage.setItem('characterCustomization', JSON.stringify(Object.fromEntries(selectedStyles)));
+					const avatar = Object.fromEntries(selectedStyles);
+					localStorage.setItem('characterCustomization', JSON.stringify(avatar));
+					fetch('/api/profile/avatar', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						credentials: 'same-origin',
+						body: JSON.stringify(avatar),
+					}).catch(() => {});
 				} catch {
 					// La personnalisation reste active même si le stockage local est indisponible.
 				}
@@ -857,6 +921,14 @@
 					orbitTarget.x = character.position.x;
 					orbitTarget.z = character.position.z;
 					updateOrbitCamera();
+				}
+				if (multiplayerSocket?.readyState === WebSocket.OPEN && (!multiplayerSocket.lastSentAt || now - multiplayerSocket.lastSentAt > 100)) {
+					multiplayerSocket.lastSentAt = now;
+					multiplayerSocket.send(JSON.stringify({
+						type: 'state',
+						position: { x: character.position.x, y: character.position.y, z: character.position.z },
+						rotation: character.rotation.y,
+					}));
 				}
 				renderer.render(scene, camera);
 				requestAnimationFrame(animate);

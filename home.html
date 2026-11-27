@@ -241,16 +241,21 @@
     </div>
   </dialog>
   <script>
-    const games = [
-      { id: 'cloudbound', name: 'Cloudbound Isles', category: 'Aventure', players: '18,4 k', creator: 'Studio Nuage', emoji: '🏝️', tag: 'À LA UNE', colors: ['#4097a1', '#315177'], description: 'Saute d’île en île, découvre des secrets cachés dans les nuages et trace ta propre route.' },
-      { id: 'neon-drift', name: 'Néon Drift', category: 'Course', players: '9,8 k', creator: 'Pixel Rally', emoji: '🏎️', tag: 'COURSE', colors: ['#bc5476', '#593d9a'], description: 'Enchaîne les virages dans une ville lumineuse et bats les chronos de tes amis.' },
-      { id: 'garden-club', name: 'Le Club des jardins', category: 'Simulation', players: '8,2 k', creator: 'Moss & Co.', emoji: '🪴', tag: 'DÉTENTE', colors: ['#78ae79', '#367b82'], description: 'Fais pousser ton petit coin de verdure, échange des graines et décore ton jardin.' },
-      { id: 'museum-mystery', name: 'Mystère au musée', category: 'Aventure', players: '6,7 k', creator: 'Curious Cats', emoji: '🗝️', tag: 'NOUVEAU', colors: ['#d58a59', '#704970'], description: 'Les salles changent à la nuit tombée. Résous les énigmes et retrouve la sortie.' },
-      { id: 'tower-hop', name: 'Tour des cubes', category: 'Obby', players: '5,2 k', creator: 'Upward Lab', emoji: '🧱', tag: 'OBBY', colors: ['#e38a62', '#a94b68'], description: 'Un parcours vertical plein de plateformes mobiles, de raccourcis et de défis.' },
-      { id: 'corner-cafe', name: 'Café du coin', category: 'Roleplay', players: '4,1 k', creator: 'Little Street', emoji: '☕', tag: 'ROLEPLAY', colors: ['#c18a65', '#704e66'], description: 'Ouvre ton café, invente le menu du jour et fais connaissance avec le quartier.' },
-      { id: 'moonbase', name: 'Base lunaire 08', category: 'Simulation', players: '3,6 k', creator: 'Orbit Works', emoji: '🌙', tag: 'COOP', colors: ['#526eaa', '#4b4d80'], description: 'Construis une base sur la lune et pars en expédition avec ton équipage.' },
-      { id: 'tiny-cup', name: 'Mini Coupe', category: 'Course', players: '2,9 k', creator: 'Tiny Tracks', emoji: '🏁', tag: 'ARCADE', colors: ['#e1ab52', '#bf5f5e'], description: 'Des courses rapides, des karts loufoques et des circuits remplis de surprises.' },
-    ];
+    fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : Promise.reject())
+      .then(({ user }) => {
+        if (!user) window.location.replace('/');
+      })
+      .catch(() => window.location.replace('/'));
+
+    let games = [];
+    fetch('/api/games', { credentials: 'same-origin', cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : Promise.reject())
+      .then(({ games: publishedGames }) => {
+        games = publishedGames.map((game) => ({ creator: 'Plateforme', tag: game.category, ...game }));
+        renderGames();
+      })
+      .catch(() => { resultsLabel.textContent = 'Impossible de charger le catalogue.'; });
     const gameGrid = document.querySelector('#gameGrid');
     const searchInput = document.querySelector('#gameSearch');
     const filters = document.querySelector('#categoryFilters');
@@ -321,7 +326,7 @@
         title.textContent = game.name;
         const meta = document.createElement('div');
         meta.className = 'game-meta';
-        meta.innerHTML = `<span class="player-dot"></span><span>${game.players} joueurs</span>`;
+        meta.innerHTML = `<span class="player-dot"></span><span>Partie disponible</span>`;
         const play = document.createElement('button');
         play.className = 'play-button';
         play.type = 'button';
@@ -343,7 +348,7 @@
         try { localStorage.setItem(recentKey, JSON.stringify([...recentGames])); } catch { /* L’historique reste actif pour cette session. */ }
       }
       document.querySelector('#dialogTitle').textContent = game.name;
-      document.querySelector('#dialogDescription').textContent = `${game.description} La connexion aux parties sera ajoutée dans une prochaine étape.`;
+      document.querySelector('#dialogDescription').textContent = game.description;
       const dialogCover = document.querySelector('#dialogCover');
       dialogCover.style.background = `linear-gradient(145deg, ${game.colors[0]}, ${game.colors[1]})`;
       dialogCover.textContent = game.emoji;
@@ -351,7 +356,12 @@
     }
     document.querySelector('[data-play="cloudbound"]').addEventListener('click', () => openGame(games[0]));
     document.querySelector('#dialogClose').addEventListener('click', () => gameDialog.close());
-    document.querySelector('#dialogJoin').addEventListener('click', () => gameDialog.close());
+    document.querySelector('#dialogJoin').textContent = 'Rejoindre';
+    document.querySelector('#dialogJoin').addEventListener('click', () => {
+      const title = document.querySelector('#dialogTitle').textContent;
+      const game = games.find((entry) => entry.name === title);
+      if (game) window.location.href = `/character.html?game=${encodeURIComponent(game.id)}&room=${encodeURIComponent(`public-${game.id}`)}`;
+    });
     searchInput.addEventListener('input', renderGames);
     filters.addEventListener('click', (event) => {
       const chip = event.target.closest('[data-category]');

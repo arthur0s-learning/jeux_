@@ -181,6 +181,8 @@
       <nav class="side-nav">
         <button class="nav-button active" type="button" data-nav="friends"><span class="nav-icon" aria-hidden="true">♧</span><span>Amis</span></button>
         <button class="nav-button" type="button" data-nav="requests"><span class="nav-icon" aria-hidden="true">＋</span><span>Demandes</span></button>
+        <button class="nav-button" type="button" data-nav="groups"><span class="nav-icon" aria-hidden="true">◫</span><span>Groupes</span></button>
+        <button class="nav-button" id="adminNav" type="button" hidden><span class="nav-icon" aria-hidden="true">⚙</span><span>Administration</span></button>
       </nav>
       <div class="side-divider"></div>
       <p class="side-label">Mon compte</p>
@@ -305,6 +307,11 @@
       authButton.setAttribute('aria-label', user ? `Déconnexion de ${name}` : 'Se connecter ou créer un compte');
       document.querySelector('.profile-name').textContent = user ? name : 'Mon personnage';
       document.querySelector('.profile-handle').textContent = user ? `@${name}` : '@joueur';
+      const adminNav = document.querySelector('#adminNav');
+      if (adminNav) {
+        adminNav.hidden = !user || user.role !== 'admin';
+        adminNav.onclick = () => { window.location.href = '/admin.html'; };
+      }
     }
     function selectAuthTab(tab) {
       const register = tab === 'register';
@@ -339,7 +346,7 @@
         setSignedInUser(result.user);
         authDialog.close();
         form.reset();
-        showToast(formName === 'register' ? 'Ton compte est créé. Bienvenue !' : `Bienvenue, ${result.user.username} !`);
+        window.location.replace('/home.html');
       } catch (error) {
         setAuthMessage(formName, error.message || 'Connexion au serveur impossible.');
       } finally {
@@ -356,8 +363,7 @@
       authButton.disabled = true;
       try {
         await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
-        setSignedInUser(null);
-        showToast('Tu es déconnecté.');
+        window.location.replace('/');
       } catch {
         showToast('La déconnexion n’a pas abouti. Réessaie.');
       } finally {
@@ -380,7 +386,14 @@
     });
     fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' })
       .then((response) => response.json())
-      .then(({ user }) => setSignedInUser(user))
+      .then(({ user }) => {
+        setSignedInUser(user);
+        if (!user) {
+          selectAuthTab('login');
+          authDialog.showModal();
+          document.querySelector('#loginIdentity').focus();
+        }
+      })
       .catch(() => setSignedInUser(null));
     function updateAvatarIllustrations() {
       let styles = {};
@@ -421,13 +434,104 @@
     profileDialog.addEventListener('click', (event) => {
       if (event.target === profileDialog) profileDialog.close();
     });
-    document.querySelector('#inviteButton').addEventListener('click', () => showToast('Les invitations d’amis arriveront bientôt.'));
+    async function apiRequest(url, options = {}) {
+      const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', ...options });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Une erreur est survenue.');
+      return result;
+    }
+
+    function renderProfiles(users, emptyTitle, emptyDescription) {
+      const panel = document.querySelector('#friendsPanel');
+      if (!users.length) {
+        panel.innerHTML = `<div class="empty-friends"><h2>${emptyTitle}</h2><p>${emptyDescription}</p><button class="invite-button" id="inviteButton" type="button">＋ &nbsp;Rechercher un joueur</button></div>`;
+        document.querySelector('#inviteButton').addEventListener('click', () => {
+          document.querySelector('#friendSearch').focus();
+          document.querySelector('#friendSearch').value = '';
+        });
+        return;
+      }
+      panel.innerHTML = users.map((profile) => `
+        <article style="width:min(420px,100%);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px;border:1px solid #303341;border-radius:12px;background:#191b25;text-align:left">
+          <div><strong>@${profile.username}</strong><div style="color:#9298a9;font-size:11px;margin-top:4px">${profile.role === 'admin' ? 'Administrateur' : 'Joueur'}</div></div>
+          <button type="button" data-profile-action style="border:1px solid #554672;border-radius:9px;background:#302740;color:#e4d9ff;padding:8px 10px;font-size:11px"></button>
+        </article>`).join('');
+    }
+
+    async function loadFriends() {
+      try {
+        const [friends, profile] = await Promise.all([
+          apiRequest('/api/friends'),
+          apiRequest('/api/profile/me'),
+        ]);
+        document.querySelectorAll('#friendsTab .friend-count').forEach((node) => node.textContent = friends.friends.length);
+        document.querySelectorAll('#requestsTab .friend-count').forEach((node) => node.textContent = profile.friendRequests.length);
+        renderProfiles(friends.friends, 'Ta liste d’amis est vide', 'Ajoute des joueurs pour les retrouver ici.');
+      } catch (error) { showToast(error.message); }
+    }
+
+    async function loadRequests() {
+      try {
+        const profile = await apiRequest('/api/profile/me');
+        const panel = document.querySelector('#friendsPanel');
+        if (!profile.friendRequests.length) {
+          renderProfiles([], 'Aucune demande en attente', 'Les invitations reçues apparaîtront ici.');
+          return;
+        }
+        panel.innerHTML = profile.friendRequests.map((profile) => `
+          <article style="width:min(420px,100%);display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px;border:1px solid #303341;border-radius:12px;background:#191b25;text-align:left">
+            <strong>@${profile.username}</strong>
+            <span><button data-request-action="accept" data-user-id="${profile.id}" type="button" style="margin-right:6px;border:0;border-radius:8px;background:#77bc93;padding:8px">Accepter</button><button data-request-action="decline" data-user-id="${profile.id}" type="button" style="border:1px solid #554672;border-radius:8px;background:#302740;color:#fff;padding:8px">Refuser</button></span>
+          </article>`).join('');
+      } catch (error) { showToast(error.message); }
+    }
+
+    async function loadGroups() {
+      try {
+        const result = await apiRequest('/api/groups');
+        const panel = document.querySelector('#friendsPanel');
+        if (!result.groups.length) {
+          panel.innerHTML = '<div class="empty-friends"><h2>Aucun groupe</h2><p>Crée un groupe avec tes amis.</p><button class="invite-button" id="createGroupButton" type="button">＋ Créer un groupe</button></div>';
+        } else {
+          panel.innerHTML = result.groups.map((group) => `
+            <article style="width:min(420px,100%);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px;border:1px solid #303341;border-radius:12px;background:#191b25;text-align:left">
+              <div><strong>${group.name}</strong><div style="color:#9298a9;font-size:11px;margin-top:4px">${group.members.map((member) => '@' + member.username).join(', ')}</div></div>
+              <button data-leave-group="${group.id}" type="button" style="border:1px solid #554672;border-radius:9px;background:#302740;color:#e4d9ff;padding:8px">Quitter</button>
+            </article>`).join('') + '<button class="invite-button" id="createGroupButton" type="button" style="margin-top:12px">＋ Créer un groupe</button>';
+        }
+        document.querySelector('#createGroupButton').addEventListener('click', async () => {
+          const name = window.prompt('Nom du groupe');
+          if (!name) return;
+          try {
+            await apiRequest('/api/groups', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, memberIds: [] }) });
+            showToast('Groupe créé.');
+            loadGroups();
+          } catch (error) { showToast(error.message); }
+        });
+      } catch (error) { showToast(error.message); }
+    }
+
+    document.querySelector('#inviteButton').addEventListener('click', () => document.querySelector('#friendSearch').focus());
+    let friendSearchTimer;
     document.querySelector('#friendSearch').addEventListener('input', (event) => {
-      const hasSearch = Boolean(event.target.value.trim());
-      document.querySelector('#emptyTitle').textContent = hasSearch ? 'Aucun joueur trouvé' : 'Ta liste d’amis est vide';
-      document.querySelector('#emptyDescription').textContent = hasSearch
-        ? 'La recherche de joueurs sera disponible quand les comptes seront activés.'
-        : 'Les joueurs que tu ajoutes apparaîtront ici. Tu pourras les rejoindre dans leurs jeux et partager tes aventures.';
+      clearTimeout(friendSearchTimer);
+      const query = event.target.value.trim();
+      if (!query) { loadFriends(); return; }
+      friendSearchTimer = setTimeout(async () => {
+        try {
+          const result = await apiRequest(`/api/users/search?q=${encodeURIComponent(query)}`);
+          const panel = document.querySelector('#friendsPanel');
+          if (!result.users.length) {
+            renderProfiles([], 'Aucun joueur trouvé', 'Vérifie l’orthographe ou essaie un autre pseudo.');
+            return;
+          }
+          panel.innerHTML = result.users.map((profile) => `
+            <article style="width:min(420px,100%);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px;border:1px solid #303341;border-radius:12px;background:#191b25;text-align:left">
+              <strong>@${profile.username}</strong>
+              <button data-add-friend="${profile.id}" type="button" style="border:1px solid #554672;border-radius:9px;background:#302740;color:#e4d9ff;padding:8px 10px;font-size:11px">Ajouter</button>
+            </article>`).join('');
+        } catch (error) { showToast(error.message); }
+      }, 220);
     });
     function showFriendsTab(tab) {
       const isRequests = tab === 'requests';
@@ -437,17 +541,47 @@
       document.querySelector('#requestsTab').setAttribute('aria-selected', String(isRequests));
       document.querySelector('#pageTitle').textContent = isRequests ? 'Demandes d’amis' : 'Amis';
       document.querySelector('#pageSubtitle').textContent = isRequests ? 'Les demandes reçues apparaîtront ici.' : 'Retrouve tes amis et vois quand ils sont en ligne.';
-      document.querySelector('#emptyTitle').textContent = isRequests ? 'Aucune demande en attente' : 'Ta liste d’amis est vide';
-      document.querySelector('#emptyDescription').textContent = isRequests
-        ? 'Quand quelqu’un t’enverra une invitation, tu pourras l’accepter ici.'
-        : 'Les joueurs que tu ajoutes apparaîtront ici. Tu pourras les rejoindre dans leurs jeux et partager tes aventures.';
-      document.querySelector('#inviteButton').hidden = isRequests;
       document.querySelector('#friendsPanel').setAttribute('aria-labelledby', isRequests ? 'requestsTab' : 'friendsTab');
+      if (isRequests) loadRequests(); else loadFriends();
     }
     document.querySelector('#friendsTab').addEventListener('click', () => showFriendsTab('friends'));
     document.querySelector('#requestsTab').addEventListener('click', () => showFriendsTab('requests'));
     document.querySelector('[data-nav="friends"]').addEventListener('click', () => showFriendsTab('friends'));
     document.querySelector('[data-nav="requests"]').addEventListener('click', () => showFriendsTab('requests'));
+    document.querySelector('[data-nav="groups"]').addEventListener('click', () => {
+      document.querySelectorAll('[data-nav]').forEach((item) => item.classList.toggle('active', item.dataset.nav === 'groups'));
+      document.querySelector('#pageTitle').textContent = 'Groupes d’amis';
+      document.querySelector('#pageSubtitle').textContent = 'Prépare tes sessions avec tes amis.';
+      loadGroups();
+    });
+    document.querySelector('#friendsPanel').addEventListener('click', async (event) => {
+      const leaveButton = event.target.closest('[data-leave-group]');
+      if (leaveButton) {
+        try {
+          await apiRequest('/api/groups/leave', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ groupId: leaveButton.dataset.leaveGroup }) });
+          showToast('Tu as quitté le groupe.');
+          loadGroups();
+        } catch (error) { showToast(error.message); }
+      }
+      const addButton = event.target.closest('[data-add-friend]');
+      if (addButton) {
+        try {
+          await apiRequest('/api/friends', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: addButton.dataset.addFriend }) });
+          showToast('Demande envoyée.');
+          addButton.disabled = true;
+          addButton.textContent = 'Envoyée';
+        } catch (error) { showToast(error.message); }
+      }
+      const requestButton = event.target.closest('[data-request-action]');
+      if (requestButton) {
+        try {
+          await apiRequest('/api/friends/respond', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: requestButton.dataset.userId, accept: requestButton.dataset.requestAction === 'accept' }) });
+          showToast(requestButton.dataset.requestAction === 'accept' ? 'Ami ajouté.' : 'Demande refusée.');
+          loadRequests();
+        } catch (error) { showToast(error.message); }
+      }
+    });
+    loadFriends();
     document.querySelector('#sidebarProfile').addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') openCharacterCustomizer();
     });

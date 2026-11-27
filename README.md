@@ -50,8 +50,10 @@ Playground est un prototype de lobby de jeux avec une liste d’amis, un avatar 
 5. Lance le serveur :
 
    ```sh
-   npm start
+   npm run dev
    ```
+
+   Cette commande redémarre automatiquement le serveur à chaque modification. Tu peux aussi utiliser `npm start` pour un lancement sans surveillance automatique.
 
 6. Ouvre [http://localhost:3000](http://localhost:3000) dans ton navigateur.
 
