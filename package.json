@@ -21,6 +21,7 @@
   },
   "homepage": "https://github.com/arthur0s-learning/jeux_#readme",
   "dependencies": {
+    "qrcode": "^1.5.4",
     "three": "^0.187.0",
     "ws": "^8.23.1"
   }

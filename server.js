@@ -4,6 +4,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { promisify } = require('node:util');
 const { WebSocketServer, WebSocket } = require('ws');
+const { items, itemsById } = require('./shop-catalog');
+const islandLayout = require('./island-layout.json');
 
 const scrypt = promisify(crypto.scrypt);
 
@@ -40,17 +42,26 @@ const sessionCookieName = 'playground_session';
 const sessionLifetimeSeconds = 7 * 24 * 60 * 60;
 const sessions = new Map();
 const loginAttempts = new Map();
+const onlineUsers = new Map();
+const activeGameSessions = new Map();
+const playerPositions = new Map();
 let users = [];
 let games = [];
 let statsByUser = {};
 const multiplayerRooms = new Map();
 const groupStore = new Map();
+let userSaveQueue = Promise.resolve();
 const files = {
   '/': { path: path.join(__dirname, 'lobby.html'), type: 'text/html; charset=utf-8' },
   '/lobby.html': { path: path.join(__dirname, 'lobby.html'), type: 'text/html; charset=utf-8' },
   '/home.html': { path: path.join(__dirname, 'home.html'), type: 'text/html; charset=utf-8' },
+  '/shop.html': { path: path.join(__dirname, 'shop.html'), type: 'text/html; charset=utf-8' },
+  '/profile.html': { path: path.join(__dirname, 'profile.html'), type: 'text/html; charset=utf-8' },
   '/admin.html': { path: path.join(__dirname, 'admin.html'), type: 'text/html; charset=utf-8' },
   '/character.html': { path: path.join(__dirname, 'index.html'), type: 'text/html; charset=utf-8' },
+  '/island-world.js': { path: path.join(__dirname, 'island-world.js'), type: 'text/javascript; charset=utf-8' },
+  '/island-layout.json': { path: path.join(__dirname, 'island-layout.json'), type: 'application/json; charset=utf-8' },
+  '/qrcode.js': { path: path.join(__dirname, 'node_modules/qrcode/build/qrcode.min.js'), type: 'text/javascript; charset=utf-8' },
   '/three.module.js': {
     path: path.join(__dirname, 'node_modules/three/build/three.module.js'),
     type: 'text/javascript; charset=utf-8',
@@ -67,6 +78,43 @@ function normalizeEmail(value) {
 
 function normalizeUsername(value) {
   return String(value || '').trim().toLowerCase();
+}
+
+const avatarOptions = {
+  outfitSelect: ['ocean', 'berry', 'forest', 'lavender', 'sand'],
+  hairStyleSelect: ['curly', 'short', 'long'],
+  hairColorSelect: ['brown', 'black', 'blond', 'copper'],
+  skinToneSelect: ['warm', 'light', 'olive', 'deep'],
+  eyeColorSelect: ['blue', 'green', 'brown', 'gray'],
+  expressionSelect: ['smile', 'neutral'],
+  shoeColorSelect: ['white', 'red', 'black', 'mint'],
+};
+
+function sanitizeAvatar(value) {
+  const avatar = {};
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return avatar;
+  for (const [key, options] of Object.entries(avatarOptions)) {
+    if (options.includes(value[key])) avatar[key] = value[key];
+  }
+  return avatar;
+}
+
+function getEffectiveAvatar(user) {
+  const avatar = sanitizeAvatar(user.avatar);
+  for (const itemId of Object.values(user.equipped || {})) {
+    const item = itemsById.get(itemId);
+    if (item && user.inventory.includes(itemId)) Object.assign(avatar, item.appearance);
+  }
+  return avatar;
+}
+
+function onlineUser(userId) {
+  const lastSeen = onlineUsers.get(userId) || 0;
+  if (Date.now() - lastSeen > 90_000) {
+    onlineUsers.delete(userId);
+    return false;
+  }
+  return true;
 }
 
 function publicUser(user) {
@@ -103,11 +151,16 @@ async function verifyPassword(password, user) {
   return stored.length === candidate.length && crypto.timingSafeEqual(stored, candidate);
 }
 
-async function saveUsers() {
-  await fs.promises.mkdir(dataDirectory, { recursive: true, mode: 0o700 });
-  const temporaryFile = `${usersFile}.${process.pid}.tmp`;
-  await fs.promises.writeFile(temporaryFile, JSON.stringify(users, null, 2), { mode: 0o600 });
-  await fs.promises.rename(temporaryFile, usersFile);
+function saveUsers() {
+  const contents = JSON.stringify(users, null, 2);
+  const save = userSaveQueue.then(async () => {
+    await fs.promises.mkdir(dataDirectory, { recursive: true, mode: 0o700 });
+    const temporaryFile = `${usersFile}.${process.pid}.${crypto.randomUUID()}.tmp`;
+    await fs.promises.writeFile(temporaryFile, contents, { mode: 0o600 });
+    await fs.promises.rename(temporaryFile, usersFile);
+  });
+  userSaveQueue = save.catch(() => {});
+  return save;
 }
 
 async function readJsonFile(filePath, fallback) {
@@ -117,7 +170,7 @@ async function readJsonFile(filePath, fallback) {
 
 async function writeJsonFile(filePath, value) {
   await fs.promises.mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
-  const temporaryFile = `${filePath}.${process.pid}.tmp`;
+  const temporaryFile = `${filePath}.${process.pid}.${crypto.randomUUID()}.tmp`;
   await fs.promises.writeFile(temporaryFile, JSON.stringify(value, null, 2), { mode: 0o600 });
   await fs.promises.rename(temporaryFile, filePath);
 }
@@ -137,6 +190,24 @@ async function initializeUsers() {
     user.sentFriendRequests = Array.isArray(user.sentFriendRequests) ? user.sentFriendRequests : [];
     user.groups = Array.isArray(user.groups) ? user.groups : [];
     user.favorites = Array.isArray(user.favorites) ? user.favorites : [];
+    user.coins = Number.isSafeInteger(user.coins) && user.coins >= 0 ? user.coins : 500;
+    user.inventory = Array.isArray(user.inventory) ? [...new Set(user.inventory.filter((itemId) => itemsById.has(itemId)))] : [];
+    user.equipped = user.equipped && typeof user.equipped === 'object' && !Array.isArray(user.equipped) ? user.equipped : {};
+    for (const [slot, itemId] of Object.entries(user.equipped)) {
+      if (!user.inventory.includes(itemId) || itemsById.get(itemId)?.slot !== slot) delete user.equipped[slot];
+    }
+    user.rewardClaims = user.rewardClaims && typeof user.rewardClaims === 'object' && !Array.isArray(user.rewardClaims)
+      ? user.rewardClaims
+      : { daily: null, participation: {}, objectives: {} };
+    user.rewardClaims.participation = user.rewardClaims.participation || {};
+    user.rewardClaims.objectives = user.rewardClaims.objectives || {};
+    user.avatar = sanitizeAvatar(user.avatar);
+    user.profileSettings = {
+      showCoins: user.profileSettings?.showCoins === true,
+    };
+    user.recentGames = Array.isArray(user.recentGames)
+      ? user.recentGames.filter((gameId) => typeof gameId === 'string').slice(0, 20)
+      : [];
   }
 
   games = await readJsonFile(gamesFile, []);
@@ -147,6 +218,20 @@ async function initializeUsers() {
     ];
     await writeJsonFile(gamesFile, games);
   }
+  if (!games.some((game) => game.id === 'island-life')) {
+    games.push({
+      id: 'island-life',
+      name: 'Island Life',
+      description: 'Explore l’île des Embruns, découvre ses quartiers et retrouve les autres joueurs en ligne.',
+      category: 'Roleplay',
+      emoji: '🏝️',
+      published: true,
+      colors: ['#52a9a0', '#3e5a89'],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    await writeJsonFile(gamesFile, games);
+  }
   statsByUser = await readJsonFile(statsFile, {});
   if (!statsByUser || typeof statsByUser !== 'object' || Array.isArray(statsByUser)) statsByUser = {};
   const savedGroups = await readJsonFile(groupsFile, []);
@@ -155,7 +240,10 @@ async function initializeUsers() {
 
   const configuredEmail = normalizeEmail(process.env.DEV_EMAIL);
   const configuredPassword = process.env.DEV_PASSWORD;
-  if (!configuredEmail || !configuredPassword) return;
+  if (!configuredEmail || !configuredPassword) {
+    await saveUsers();
+    return;
+  }
 
   const configuredUsername = String(process.env.DEV_USERNAME || configuredEmail.split('@')[0]).trim();
   const existingUser = users.find((user) => normalizeEmail(user.email) === configuredEmail);
@@ -177,6 +265,12 @@ async function initializeUsers() {
       groups: [],
       favorites: [],
       avatar: {},
+      coins: 500,
+      inventory: [],
+      equipped: {},
+      rewardClaims: { daily: null, participation: {}, objectives: {} },
+      profileSettings: { showCoins: false },
+      recentGames: [],
       ...credentials,
       createdAt: new Date().toISOString(),
     });
@@ -266,7 +360,9 @@ function getCurrentUser(request) {
     sessions.delete(token);
     return null;
   }
-  return users.find((user) => user.id === session.userId) || null;
+  const user = users.find((entry) => entry.id === session.userId) || null;
+  if (user) onlineUsers.set(user.id, Date.now());
+  return user;
 }
 
 async function handleAuth(request, response, pathname) {
@@ -314,6 +410,12 @@ async function handleAuth(request, response, pathname) {
       id: crypto.randomUUID(), username, email,
       role: adminEmails.includes(email) ? 'admin' : 'player',
       friends: [], friendRequests: [], sentFriendRequests: [], groups: [], favorites: [], avatar: {},
+      coins: 500,
+      inventory: [],
+      equipped: {},
+      rewardClaims: { daily: null, participation: {}, objectives: {} },
+      profileSettings: { showCoins: false },
+      recentGames: [],
       ...credentials, createdAt: new Date().toISOString(),
     };
     users.push(user);
@@ -360,8 +462,10 @@ function publicProfile(user) {
     id: user.id,
     username: user.username,
     role: user.role || 'player',
-    avatar: user.avatar || {},
+    avatar: getEffectiveAvatar(user),
     createdAt: user.createdAt,
+    friendsCount: Array.isArray(user.friends) ? user.friends.length : 0,
+    isOnline: onlineUser(user.id),
   };
 }
 
@@ -377,11 +481,17 @@ async function handlePlatformApi(request, response, pathname) {
     if (!user) return true;
     sendJson(response, 200, {
       user: publicProfile(user),
+      coins: user.coins,
+      inventory: user.inventory,
+      equipped: user.equipped,
+      profileSettings: user.profileSettings,
       friends: user.friends.map(findUserById).filter(Boolean).map(publicProfile),
       friendRequests: user.friendRequests.map(findUserById).filter(Boolean).map(publicProfile),
       sentFriendRequests: user.sentFriendRequests.map(findUserById).filter(Boolean).map(publicProfile),
       groups: user.groups,
       favorites: user.favorites,
+      recentGames: user.recentGames || [],
+      dailyRewardClaimed: user.rewardClaims.daily === new Date().toISOString().slice(0, 10),
       stats: statsByUser[user.id] || { playTimeSeconds: 0, gameStats: {}, achievements: [] },
     });
     return true;
@@ -391,9 +501,23 @@ async function handlePlatformApi(request, response, pathname) {
     const user = requireUser(request, response);
     if (!user) return true;
     const body = await readJsonBody(request);
-    user.avatar = body && typeof body === 'object' ? body : {};
+    user.avatar = sanitizeAvatar(body);
     await saveUsers();
-    sendJson(response, 200, { avatar: user.avatar });
+    sendJson(response, 200, { avatar: getEffectiveAvatar(user) });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/profile/settings') {
+    const user = requireUser(request, response);
+    if (!user) return true;
+    const body = await readJsonBody(request);
+    if (typeof body.showCoins !== 'boolean') {
+      sendJson(response, 400, { error: 'Le réglage de visibilité du solde est invalide.' });
+      return true;
+    }
+    user.profileSettings.showCoins = body.showCoins;
+    await saveUsers();
+    sendJson(response, 200, { showCoins: user.profileSettings.showCoins });
     return true;
   }
 
@@ -411,6 +535,215 @@ async function handlePlatformApi(request, response, pathname) {
     return true;
   }
 
+  if (method === 'GET' && pathname.startsWith('/api/users/')) {
+    const id = decodeURIComponent(pathname.slice('/api/users/'.length));
+    const target = findUserById(id);
+    if (!target) { sendJson(response, 404, { error: 'Joueur introuvable.' }); return true; }
+    const stats = statsByUser[target.id] || { playTimeSeconds: 0, gameStats: {}, achievements: [] };
+    const profile = {
+      ...publicProfile(target),
+      stats: {
+        playTimeSeconds: Number(stats.playTimeSeconds) || 0,
+        gamesPlayed: Object.values(stats.gameStats || {}).reduce((total, game) => total + (Number(game.sessions) || 0), 0),
+      },
+      favorites: (target.favorites || [])
+        .map((gameId) => games.find((game) => game.id === gameId && game.published !== false))
+        .filter(Boolean)
+        .map(({ id, name }) => ({ id, name })),
+    };
+    if (target.profileSettings?.showCoins === true) profile.coins = target.coins;
+    sendJson(response, 200, { profile });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/presence') {
+    const user = requireUser(request, response);
+    if (!user) return true;
+    onlineUsers.set(user.id, Date.now());
+    sendJson(response, 200, { online: true });
+    return true;
+  }
+
+  if (method === 'GET' && pathname === '/api/shop') {
+    sendJson(response, 200, { items });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/shop/purchase') {
+    const user = requireUser(request, response);
+    if (!user) return true;
+    const body = await readJsonBody(request);
+    const item = itemsById.get(String(body.itemId || ''));
+    if (!item) { sendJson(response, 404, { error: 'Objet introuvable.' }); return true; }
+    if (user.inventory.includes(item.id)) { sendJson(response, 409, { error: 'Tu possèdes déjà cet objet.' }); return true; }
+    if (user.coins < item.price) { sendJson(response, 409, { error: 'Tu n’as pas assez de pièces.' }); return true; }
+    const previousCoins = user.coins;
+    user.coins -= item.price;
+    user.inventory.push(item.id);
+    try {
+      await saveUsers();
+    } catch (error) {
+      user.coins = previousCoins;
+      user.inventory = user.inventory.filter((itemId) => itemId !== item.id);
+      throw error;
+    }
+    sendJson(response, 201, { coins: user.coins, inventory: user.inventory, item });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/shop/equip') {
+    const user = requireUser(request, response);
+    if (!user) return true;
+    const body = await readJsonBody(request);
+    const slot = String(body.slot || '');
+    const itemId = body.itemId === null ? null : String(body.itemId || '');
+    const previousItem = user.equipped[slot];
+    if (!['outfit', 'hair', 'headAccessory', 'eyewear', 'shoes'].includes(slot)) {
+      sendJson(response, 400, { error: 'Emplacement invalide.' });
+      return true;
+    }
+    if (itemId) {
+      const item = itemsById.get(itemId);
+      if (!user.inventory.includes(itemId) || !item || item.slot !== slot) {
+        sendJson(response, 400, { error: 'Cet objet ne peut pas être équipé.' });
+        return true;
+      }
+      user.equipped[slot] = itemId;
+    } else {
+      delete user.equipped[slot];
+    }
+    try {
+      await saveUsers();
+    } catch (error) {
+      if (previousItem) user.equipped[slot] = previousItem;
+      else delete user.equipped[slot];
+      throw error;
+    }
+    sendJson(response, 200, { equipped: user.equipped, avatar: getEffectiveAvatar(user) });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/rewards/daily') {
+    const user = requireUser(request, response);
+    if (!user) return true;
+    const day = new Date().toISOString().slice(0, 10);
+    if (user.rewardClaims.daily === day) {
+      sendJson(response, 409, { error: 'La récompense du jour a déjà été récupérée.', coins: user.coins });
+      return true;
+    }
+    user.rewardClaims.daily = day;
+    user.coins += 25;
+    try {
+      await saveUsers();
+    } catch (error) {
+      user.rewardClaims.daily = null;
+      user.coins -= 25;
+      throw error;
+    }
+    sendJson(response, 200, { coins: user.coins, reward: 25 });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/rewards/participation') {
+    const user = requireUser(request, response);
+    if (!user) return true;
+    const body = await readJsonBody(request);
+    const gameId = String(body.gameId || '');
+    const key = `${user.id}:${gameId}`;
+    const session = activeGameSessions.get(key);
+    const room = session && multiplayerRooms.get(session.roomId);
+    const activePlayer = room?.states.get(user.id);
+    if (gameId !== 'island-life' || !session || !activePlayer || Date.now() - session.startedAt < 60_000
+      || Date.now() - (activePlayer.updatedAt || 0) > 10_000) {
+      sendJson(response, 403, { error: 'Joue au moins une minute à Island Life avant de réclamer cette récompense.' });
+      return true;
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    const claimKey = `${day}:${gameId}`;
+    if (user.rewardClaims.participation[claimKey]) {
+      sendJson(response, 409, { error: 'La récompense de participation a déjà été récupérée aujourd’hui.', coins: user.coins });
+      return true;
+    }
+    user.rewardClaims.participation[claimKey] = true;
+    user.coins += 20;
+    try {
+      await saveUsers();
+    } catch (error) {
+      delete user.rewardClaims.participation[claimKey];
+      user.coins -= 20;
+      throw error;
+    }
+    sendJson(response, 200, { coins: user.coins, reward: 20 });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/rewards/objective') {
+    const user = requireUser(request, response);
+    if (!user) return true;
+    const body = await readJsonBody(request);
+    const objective = islandLayout.objectives.find((entry) => entry.id === body.objectiveId);
+    const position = playerPositions.get(`${user.id}:island-life`);
+    if (!objective || !position || Date.now() - position.updatedAt > 10_000
+      || Math.hypot(position.x - objective.x, position.z - objective.z) > objective.radius) {
+      sendJson(response, 403, { error: 'Explore le lieu indiqué dans Island Life pour valider cet objectif.' });
+      return true;
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    const claimKey = `${day}:${objective.id}`;
+    if (user.rewardClaims.objectives[claimKey]) {
+      sendJson(response, 409, { error: 'Cet objectif a déjà été récompensé aujourd’hui.', coins: user.coins });
+      return true;
+    }
+    user.rewardClaims.objectives[claimKey] = true;
+    user.coins += objective.reward;
+    try {
+      await saveUsers();
+    } catch (error) {
+      delete user.rewardClaims.objectives[claimKey];
+      user.coins -= objective.reward;
+      throw error;
+    }
+    sendJson(response, 200, { coins: user.coins, reward: objective.reward, objective: objective.name });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/favorites') {
+    const user = requireUser(request, response);
+    if (!user) return true;
+    const body = await readJsonBody(request);
+    const gameId = String(body.gameId || '');
+    if (!games.some((game) => game.id === gameId && game.published !== false)) {
+      sendJson(response, 404, { error: 'Jeu introuvable.' });
+      return true;
+    }
+    user.favorites = user.favorites.filter((favorite) => favorite !== gameId);
+    if (body.favorite === true) user.favorites.push(gameId);
+    await saveUsers();
+    sendJson(response, 200, { favorites: user.favorites });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/games/join') {
+    const user = requireUser(request, response);
+    if (!user) return true;
+    const body = await readJsonBody(request);
+    const gameId = String(body.gameId || '');
+    if (!games.some((game) => game.id === gameId && game.published !== false)) {
+      sendJson(response, 404, { error: 'Jeu introuvable.' });
+      return true;
+    }
+    const instances = [...multiplayerRooms.entries()].filter(([, room]) => room.gameId === gameId);
+    let room = instances.find(([, instance]) => instance.clients.size < 24)?.[0];
+    if (!room) {
+      const instanceNumber = instances.length + 1;
+      room = `${gameId}-${instanceNumber}`;
+    }
+    user.recentGames = [gameId, ...(user.recentGames || []).filter((id) => id !== gameId)].slice(0, 20);
+    await saveUsers();
+    sendJson(response, 200, { gameId, roomId: room, playerCount: instances.reduce((total, [, instance]) => total + instance.clients.size, 0) });
+    return true;
+  }
+
   if (pathname === '/api/friends') {
     const user = requireUser(request, response);
     if (!user) return true;
@@ -423,6 +756,15 @@ async function handlePlatformApi(request, response, pathname) {
       const target = findUserById(body.userId);
       if (!target || target.id === user.id) { sendJson(response, 404, { error: 'Utilisateur introuvable.' }); return true; }
       if (user.friends.includes(target.id)) { sendJson(response, 409, { error: 'Vous êtes déjà amis.' }); return true; }
+      if (user.friendRequests.includes(target.id) && target.sentFriendRequests.includes(user.id)) {
+        user.friendRequests = user.friendRequests.filter((id) => id !== target.id);
+        target.sentFriendRequests = target.sentFriendRequests.filter((id) => id !== user.id);
+        user.friends.push(target.id);
+        target.friends.push(user.id);
+        await saveUsers();
+        sendJson(response, 200, { message: 'Demande réciproque acceptée.', accepted: true });
+        return true;
+      }
       if (target.friendRequests.includes(user.id) || user.sentFriendRequests.includes(target.id)) {
         sendJson(response, 409, { error: 'Une demande existe déjà.' }); return true;
       }
@@ -542,7 +884,13 @@ async function handlePlatformApi(request, response, pathname) {
   }
 
   if (method === 'GET' && pathname === '/api/games') {
-    sendJson(response, 200, { games: games.filter((game) => game.published !== false) });
+    const publishedGames = games.filter((game) => game.published !== false).map((game) => ({
+      ...game,
+      playerCount: [...multiplayerRooms.values()]
+        .filter((room) => room.gameId === game.id)
+        .reduce((total, room) => total + room.clients.size, 0),
+    }));
+    sendJson(response, 200, { games: publishedGames });
     return true;
   }
 
@@ -605,7 +953,7 @@ async function handlePlatformApi(request, response, pathname) {
   return false;
 }
 
-const privatePages = new Set(['/lobby.html', '/home.html', '/character.html', '/admin.html']);
+const privatePages = new Set(['/lobby.html', '/home.html', '/shop.html', '/character.html', '/admin.html']);
 
 const server = http.createServer(async (request, response) => {
   try {
@@ -687,7 +1035,7 @@ initializeUsers().then(() => {
 
   server.on('upgrade', (request, socket, head) => {
     const url = new URL(request.url, `http://${request.headers.host || 'localhost'}`);
-    if (url.pathname !== '/ws/multiplayer') {
+    if (url.pathname !== '/ws/multiplayer' || !hasTrustedOrigin(request)) {
       socket.destroy();
       return;
     }
@@ -721,29 +1069,72 @@ initializeUsers().then(() => {
       if (message.type === 'join') {
         const roomId = String(message.roomId || `public-${message.gameId || 'lobby'}`).slice(0, 80);
         const gameId = String(message.gameId || '').slice(0, 80);
-        if (!gameId) return;
+        if (!gameId || !games.some((game) => game.id === gameId && game.published !== false)) {
+          ws.close(1008, 'Jeu indisponible');
+          return;
+        }
         if (ws.roomId && multiplayerRooms.has(ws.roomId)) {
-          multiplayerRooms.get(ws.roomId).clients.delete(ws);
+          const previousRoom = multiplayerRooms.get(ws.roomId);
+          previousRoom.clients.delete(ws);
+          const stillConnected = [...previousRoom.clients].some((client) => client.userId === ws.userId);
+          if (!stillConnected) {
+            previousRoom.states.delete(ws.userId);
+            broadcastRoom(ws.roomId, { type: 'playerLeft', userId: ws.userId });
+          }
+          if (previousRoom.clients.size === 0) multiplayerRooms.delete(ws.roomId);
         }
         if (!multiplayerRooms.has(roomId)) multiplayerRooms.set(roomId, { gameId, clients: new Set(), states: new Map() });
         const room = multiplayerRooms.get(roomId);
-        if (room.gameId !== gameId) return;
+        if (room.gameId !== gameId || room.clients.size >= 24) {
+          ws.close(1013, 'Instance complète');
+          return;
+        }
         ws.roomId = roomId;
+        ws.gameId = gameId;
         room.clients.add(ws);
-        room.states.set(ws.userId, { userId: ws.userId, username: ws.username, position: { x: 0, y: 0, z: 0 }, rotation: 0 });
+        const account = findUserById(ws.userId);
+        const now = Date.now();
+        room.states.set(ws.userId, {
+          userId: ws.userId,
+          username: ws.username,
+          position: { x: 0, y: 0, z: 0 },
+          rotation: 0,
+          avatar: account ? getEffectiveAvatar(account) : {},
+          updatedAt: now,
+        });
+        activeGameSessions.set(`${ws.userId}:${gameId}`, { roomId, startedAt: now, socket: ws });
+        playerPositions.set(`${ws.userId}:${gameId}`, { x: 0, z: 0, roomId, updatedAt: now });
+        onlineUsers.set(ws.userId, now);
         ws.send(JSON.stringify({ type: 'joined', roomId, players: [...room.states.values()].filter((player) => player.userId !== ws.userId) }));
         broadcastRoom(roomId, { type: 'playerJoined', player: room.states.get(ws.userId) }, ws);
       }
       if (message.type === 'state' && ws.roomId) {
         const room = multiplayerRooms.get(ws.roomId);
         if (!room) return;
-        const position = message.position && typeof message.position === 'object' ? {
-          x: Number(message.position.x) || 0,
-          y: Number(message.position.y) || 0,
-          z: Number(message.position.z) || 0,
-        } : { x: 0, y: 0, z: 0 };
-        const player = { userId: ws.userId, username: ws.username, position, rotation: Number(message.rotation) || 0 };
+        const x = Number(message.position?.x);
+        const y = Number(message.position?.y);
+        const z = Number(message.position?.z);
+        const rotation = Number(message.rotation);
+        if (![x, y, z, rotation].every(Number.isFinite) || Math.abs(y) > 10) return;
+        if (ws.gameId === 'island-life') {
+          if (Math.hypot(x, z) > islandLayout.playableRadius) return;
+          const previous = room.states.get(ws.userId);
+          const elapsed = Math.max(0, (Date.now() - (previous?.updatedAt || Date.now())) / 1000);
+          if (previous && Math.hypot(x - previous.position.x, z - previous.position.z) > 1 + elapsed * 8) return;
+        }
+        const now = Date.now();
+        const account = findUserById(ws.userId);
+        const player = {
+          userId: ws.userId,
+          username: ws.username,
+          position: { x, y, z },
+          rotation,
+          avatar: account ? getEffectiveAvatar(account) : {},
+          updatedAt: now,
+        };
         room.states.set(ws.userId, player);
+        playerPositions.set(`${ws.userId}:${ws.gameId}`, { x, z, roomId: ws.roomId, updatedAt: now });
+        onlineUsers.set(ws.userId, now);
         broadcastRoom(ws.roomId, { type: 'playerState', player }, ws);
       }
       if (message.type === 'leave' && ws.roomId) {
@@ -751,10 +1142,17 @@ initializeUsers().then(() => {
         const room = multiplayerRooms.get(roomId);
         if (room) {
           room.clients.delete(ws);
-          room.states.delete(ws.userId);
-          broadcastRoom(roomId, { type: 'playerLeft', userId: ws.userId });
+          const stillConnected = [...room.clients].some((client) => client.userId === ws.userId);
+          if (!stillConnected) {
+            room.states.delete(ws.userId);
+            broadcastRoom(roomId, { type: 'playerLeft', userId: ws.userId });
+          }
           if (room.clients.size === 0) multiplayerRooms.delete(roomId);
         }
+        const activeSession = activeGameSessions.get(`${ws.userId}:${ws.gameId}`);
+        if (activeSession?.socket === ws) activeGameSessions.delete(`${ws.userId}:${ws.gameId}`);
+        const position = playerPositions.get(`${ws.userId}:${ws.gameId}`);
+        if (position?.roomId === roomId) playerPositions.delete(`${ws.userId}:${ws.gameId}`);
         ws.roomId = null;
       }
     });
@@ -764,8 +1162,15 @@ initializeUsers().then(() => {
       const room = multiplayerRooms.get(ws.roomId);
       if (!room) return;
       room.clients.delete(ws);
-      room.states.delete(ws.userId);
-      broadcastRoom(ws.roomId, { type: 'playerLeft', userId: ws.userId });
+      const stillConnected = [...room.clients].some((client) => client.userId === ws.userId);
+      if (!stillConnected) {
+        room.states.delete(ws.userId);
+        broadcastRoom(ws.roomId, { type: 'playerLeft', userId: ws.userId });
+      }
+      const activeSession = activeGameSessions.get(`${ws.userId}:${ws.gameId}`);
+      if (activeSession?.socket === ws) activeGameSessions.delete(`${ws.userId}:${ws.gameId}`);
+      const position = playerPositions.get(`${ws.userId}:${ws.gameId}`);
+      if (position?.roomId === ws.roomId && !stillConnected) playerPositions.delete(`${ws.userId}:${ws.gameId}`);
       if (room.clients.size === 0) multiplayerRooms.delete(ws.roomId);
     });
   });

@@ -1,0 +1,8 @@
+{
+  "playableRadius": 88,
+  "objectives": [
+    { "id": "town-square", "name": "Place des Embruns", "x": 0, "z": 0, "radius": 9, "reward": 35 },
+    { "id": "harbor", "name": "Vieux port", "x": 42, "z": 5, "radius": 9, "reward": 45 },
+    { "id": "forest-lookout", "name": "Belvédère des Pins", "x": -38, "z": -38, "radius": 9, "reward": 55 }
+  ]
+}

@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#11131c" />
+  <title>La boutique — Playground</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #f3f5fa; background: #11131c; --muted: #9298aa; --panel: #191c27; --line: #ffffff12; --purple: #b7a0ff; }
+    * { box-sizing: border-box; }
+    body { min-width: 320px; min-height: 100vh; margin: 0; background: #11131c; }
+    button, a { font: inherit; }
+    button { color: inherit; cursor: pointer; }
+    .topbar { position: sticky; z-index: 3; top: 0; display: flex; height: 66px; align-items: center; justify-content: space-between; gap: 16px; padding: 0 25px; border-bottom: 1px solid var(--line); background: #11131cee; backdrop-filter: blur(16px); }
+    .brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 800; text-decoration: none; }
+    .brand-mark { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 11px; background: linear-gradient(145deg,#c8b3ff,#8062e8); color: #251b3b; }
+    .top-actions { display: flex; align-items: center; gap: 9px; }
+    .button-link,.wallet { display: inline-flex; min-height: 37px; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid #343443; border-radius: 10px; background: #1b1d29; color: #e5e0f0; font-size: 12px; text-decoration: none; }
+    .wallet { color: #ffd879; font-weight: 800; }
+    main { width: min(1320px,100%); margin: 0 auto; padding: 34px 26px 56px; }
+    .intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+    .eyebrow { margin: 0 0 8px; color: #bea8ff; font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(29px,4vw,42px); letter-spacing: -.055em; }
+    .intro p:last-child { max-width: 560px; margin: 9px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .layout { display: grid; grid-template-columns: minmax(0,1fr) 300px; align-items: start; gap: 20px; }
+    .catalog,.inventory-panel { border: 1px solid var(--line); border-radius: 17px; background: var(--panel); }
+    .catalog { padding: 19px; }
+    .filters { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 17px; }
+    .filter { flex: 0 0 auto; padding: 8px 12px; border: 1px solid #333542; border-radius: 999px; background: #141620; color: #b4b8c5; font-size: 11px; }
+    .filter.active { border-color: #9c83e7; background: #302740; color: #eee8ff; }
+    .items { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 13px; }
+    .item-card { min-width: 0; overflow: hidden; border: 1px solid #303341; border-radius: 13px; background: #141620; }
+    .item-art { display: grid; min-height: 120px; place-items: center; background: radial-gradient(circle at 50% 35%,#ffffff34,transparent 58%),linear-gradient(145deg,var(--item-color),#202238); font-size: 51px; }
+    .item-body { padding: 12px; }
+    .item-body h2 { overflow: hidden; margin: 0; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+    .category { margin: 5px 0; color: #b6a5ea; font-size: 10px; font-weight: 750; }
+    .description { min-height: 34px; margin: 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+    .item-actions { display: flex; align-items: center; justify-content: space-between; gap: 7px; margin-top: 12px; }
+    .price { color: #ffd879; font-size: 11px; font-weight: 800; white-space: nowrap; }
+    .item-button,.daily-button { min-height: 33px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--purple); color: #241a3b; font-size: 10px; font-weight: 800; }
+    .item-button:disabled { border: 1px solid #3b3d4b; background: #222431; color: #a4a8b7; cursor: default; }
+    .inventory-panel { position: sticky; top: 83px; overflow: hidden; }
+    .inventory-heading { display: flex; align-items: center; justify-content: space-between; padding: 16px; border-bottom: 1px solid var(--line); }
+    .inventory-heading h2 { margin: 0; font-size: 15px; }
+    .inventory-count { color: var(--muted); font-size: 10px; }
+    .avatar-preview { display: block; width: 100%; height: 270px; border: 0; background: #e8edf2; }
+    .inventory-list { display: grid; gap: 8px; max-height: 310px; overflow: auto; padding: 12px; }
+    .inventory-entry { display: flex; align-items: center; gap: 9px; padding: 9px; border: 1px solid #303341; border-radius: 10px; background: #141620; }
+    .inventory-icon { font-size: 22px; }
+    .inventory-name { flex: 1; min-width: 0; overflow: hidden; font-size: 10px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .inventory-action { padding: 6px 8px; border: 1px solid #554672; border-radius: 8px; background: #302740; color: #e4d9ff; font-size: 9px; }
+    .inventory-action:disabled { color: #9298aa; }
+    .inventory-empty { margin: 0; padding: 18px 9px; color: var(--muted); font-size: 11px; line-height: 1.6; text-align: center; }
+    .daily { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 13px; border: 1px solid #403a50; border-radius: 12px; background: #242033; }
+    .daily strong { display: block; font-size: 11px; }
+    .daily span { color: var(--muted); font-size: 9px; }
+    .message { min-height: 17px; margin: 12px 0 0; color: #f09aaa; font-size: 11px; }
+    .message.success { color: #8be0b0; }
+    @media (max-width: 900px) { .layout { grid-template-columns: minmax(0,1fr) 260px; } .items { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+    @media (max-width: 680px) { main { padding: 23px 13px 40px; } .topbar { padding: 0 13px; } .brand-name { display: none; } .layout { grid-template-columns: 1fr; } .inventory-panel { position: static; grid-row: 1; } .avatar-preview { height: 220px; } .items { grid-template-columns: repeat(2,minmax(0,1fr)); } .intro { display: block; } }
+    @media (max-width: 380px) { .items { grid-template-columns: 1fr; } .item-art { min-height: 100px; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/home.html"><span class="brand-mark">P</span><span class="brand-name">playground</span></a>
+    <div class="top-actions">
+      <a class="button-link" href="/home.html">← Accueil</a>
+      <span class="wallet" aria-live="polite">✦ <span id="coinBalance">…</span></span>
+      <a class="button-link" id="profileLink" href="/profile.html">Mon profil</a>
+    </div>
+  </header>
+  <main>
+    <section class="intro">
+      <div><p class="eyebrow">Objets de ton univers</p><h1>La boutique</h1><p>Achète des pièces de tenue et des accessoires avec les pièces de ton compte. Les achats sont sauvegardés et ton équipement suit ton avatar dans Island Life.</p></div>
+    </section>
+    <div class="layout">
+      <section class="catalog" aria-label="Objets disponibles">
+        <div class="filters" id="filters" aria-label="Catégories"></div>
+        <div class="items" id="items" aria-live="polite"></div>
+      </section>
+      <aside class="inventory-panel">
+        <div class="inventory-heading"><h2>Mon avatar</h2><span class="inventory-count" id="inventoryCount"></span></div>
+        <iframe class="avatar-preview" id="avatarPreview" src="/character.html?avatar=1" title="Aperçu de l’avatar équipé"></iframe>
+        <div class="inventory-heading"><h2>Inventaire</h2><a class="inventory-count" href="/profile.html">Voir le profil</a></div>
+        <div class="inventory-list" id="inventory"></div>
+        <div class="daily"><div><strong>Récompense quotidienne</strong><span>+25 pièces une fois par jour</span></div><button class="daily-button" id="dailyReward" type="button">Récupérer</button></div>
+        <p class="message" id="message" role="status" aria-live="polite"></p>
+      </aside>
+    </div>
+  </main>
+  <script>
+    const itemContainer = document.querySelector('#items');
+    const inventoryContainer = document.querySelector('#inventory');
+    const message = document.querySelector('#message');
+    const avatarPreview = document.querySelector('#avatarPreview');
+    let items = [];
+    let profile = null;
+    let category = 'Tout';
+    const slotNames = { outfit: 'Tenue', hair: 'Cheveux', headAccessory: 'Chapeau', eyewear: 'Lunettes', shoes: 'Chaussures' };
+    async function api(url, options = {}) {
+      const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', ...options });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'La demande a échoué.');
+      return result;
+    }
+    function showMessage(text, success = false) {
+      message.textContent = text;
+      message.classList.toggle('success', success);
+    }
+    function updateWallet() {
+      document.querySelector('#coinBalance').textContent = profile.coins.toLocaleString('fr-FR');
+    }
+    function renderFilters() {
+      const categories = ['Tout', ...new Set(items.map((item) => item.category))];
+      document.querySelector('#filters').innerHTML = categories.map((name) =>
+        `<button class="filter${name === category ? ' active' : ''}" type="button" data-category="${name}">${name}</button>`,
+      ).join('');
+    }
+    function renderShop() {
+      const visibleItems = category === 'Tout' ? items : items.filter((item) => item.category === category);
+      itemContainer.innerHTML = visibleItems.map((item) => {
+        const owned = profile.inventory.includes(item.id);
+        const equipped = profile.equipped[item.slot] === item.id;
+        const label = equipped ? 'Équipé' : owned ? 'Dans l’inventaire' : `${item.price} ✦`;
+        return `<article class="item-card">
+          <div class="item-art" style="--item-color:${item.color}" aria-hidden="true">${item.icon}</div>
+          <div class="item-body"><h2>${item.name}</h2><p class="category">${item.category}</p><p class="description">${item.description}</p>
+            <div class="item-actions"><span class="price">${owned ? slotNames[item.slot] : `${item.price} ✦`}</span>
+              <button class="item-button" type="button" data-item="${item.id}" data-action="${owned ? 'equip' : 'buy'}" ${equipped ? 'disabled' : ''}>${label}</button>
+            </div>
+          </div>
+        </article>`;
+      }).join('');
+    }
+    function renderInventory() {
+      const ownedItems = items.filter((item) => profile.inventory.includes(item.id));
+      document.querySelector('#inventoryCount').textContent = `${ownedItems.length} objet${ownedItems.length === 1 ? '' : 's'}`;
+      if (!ownedItems.length) {
+        inventoryContainer.innerHTML = '<p class="inventory-empty">Tes objets achetés apparaîtront ici. Équipe-les pour modifier ton avatar.</p>';
+        return;
+      }
+      inventoryContainer.innerHTML = ownedItems.map((item) => {
+        const equipped = profile.equipped[item.slot] === item.id;
+        return `<div class="inventory-entry"><span class="inventory-icon" aria-hidden="true">${item.icon}</span>
+          <span class="inventory-name">${item.name}</span>
+          <button class="inventory-action" type="button" data-item="${item.id}" data-action="${equipped ? 'remove' : 'equip'}" ${equipped ? '' : ''}>${equipped ? 'Retirer' : 'Équiper'}</button>
+        </div>`;
+      }).join('');
+    }
+    function render() {
+      updateWallet();
+      renderFilters();
+      renderShop();
+      renderInventory();
+      const ownProfileLink = document.querySelector('#profileLink');
+      ownProfileLink.href = `/profile.html?id=${encodeURIComponent(profile.user.id)}`;
+    }
+    document.querySelector('#filters').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-category]');
+      if (!button) return;
+      category = button.dataset.category;
+      render();
+    });
+    document.querySelector('.catalog').addEventListener('click', async (event) => {
+      const button = event.target.closest('[data-item]');
+      if (!button) return;
+      button.disabled = true;
+      try {
+        if (button.dataset.action === 'buy') {
+          const result = await api('/api/shop/purchase', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ itemId: button.dataset.item }),
+          });
+          profile.coins = result.coins;
+          profile.inventory = result.inventory;
+          showMessage('Objet acheté et ajouté à ton inventaire.', true);
+        } else {
+          const item = items.find((entry) => entry.id === button.dataset.item);
+          await api('/api/shop/equip', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ slot: item.slot, itemId: item.id }),
+          });
+          profile.equipped[item.slot] = item.id;
+          showMessage('Ton avatar a été mis à jour.', true);
+        }
+        render();
+        avatarPreview.contentWindow.location.reload();
+      } catch (error) {
+        showMessage(error.message);
+        button.disabled = false;
+      }
+    });
+    inventoryContainer.addEventListener('click', async (event) => {
+      const button = event.target.closest('[data-item]');
+      if (!button) return;
+      const item = items.find((entry) => entry.id === button.dataset.item);
+      button.disabled = true;
+      try {
+        const itemId = button.dataset.action === 'remove' ? null : item.id;
+        const result = await api('/api/shop/equip', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slot: item.slot, itemId }),
+        });
+        profile.equipped = result.equipped;
+        render();
+        avatarPreview.contentWindow.location.reload();
+        showMessage(itemId ? 'Objet équipé.' : 'Objet retiré.', true);
+      } catch (error) {
+        showMessage(error.message);
+        button.disabled = false;
+      }
+    });
+    document.querySelector('#dailyReward').addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        const result = await api('/api/rewards/daily', { method: 'POST' });
+        profile.coins = result.coins;
+        updateWallet();
+        showMessage(`Tu as reçu ${result.reward} pièces.`, true);
+      } catch (error) {
+        showMessage(error.message);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    Promise.all([api('/api/shop'), api('/api/profile/me')])
+      .then(([shop, me]) => {
+        items = shop.items;
+        profile = me;
+        render();
+      })
+      .catch((error) => showMessage(error.message));
+  </script>
+</body>
+</html>

@@ -18,7 +18,7 @@
     .top-actions { display: flex; align-items: center; gap: 12px; }
     .auth-button { min-height: 36px; padding: 0 14px; border: 1px solid #554672; border-radius: 11px; background: #302740; color: #e4d9ff; font-size: 11px; font-weight: 750; transition: .16s ease; }
     .auth-button:hover { border-color: #9c83e7; background: #3b3150; }
-    .currency { display: flex; height: 36px; align-items: center; gap: 7px; padding: 0 12px; border: 1px solid #303341; border-radius: 11px; background: #1a1d28; color: #d7d9e3; font-size: 12px; font-weight: 700; }
+    .currency { display: flex; height: 36px; align-items: center; gap: 7px; padding: 0 12px; border: 1px solid #303341; border-radius: 11px; background: #1a1d28; color: #d7d9e3; font-size: 12px; font-weight: 700; text-decoration: none; }
     .currency span { color: #ffd879; }
     .profile-button { position: relative; display: grid; width: 45px; height: 45px; overflow: hidden; place-items: center; border: 2px solid #b6a0ff; border-radius: 50%; background: #25273a; }
     .profile-button .mini-avatar { width: 100%; height: 100%; overflow: visible; pointer-events: none; transform: translateY(3px) scale(1.13); }
@@ -146,11 +146,11 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#home" aria-label="Playground, accueil"><span class="brand-mark" aria-hidden="true">P</span><span class="brand-name">playground</span></a>
+    <a class="brand" href="/home.html" aria-label="Playground, accueil"><span class="brand-mark" aria-hidden="true">P</span><span class="brand-name">playground</span></a>
     <div class="top-actions">
-      <div class="currency" aria-label="Solde : 250 pièces"><span aria-hidden="true">✦</span> 250</div>
+      <a class="currency" id="currencyLink" href="/shop.html" aria-label="Ouvrir la boutique"><span aria-hidden="true">✦</span> <span id="coinBalance">…</span></a>
       <button class="auth-button" id="authButton" type="button">Connexion</button>
-      <button class="profile-button" id="profileButton" type="button" aria-label="Personnaliser mon personnage">
+      <button class="profile-button" id="profileButton" type="button" aria-label="Ouvrir mon profil">
         <svg class="mini-avatar" viewBox="0 0 120 160" role="img" aria-label="Avatar du personnage">
           <g class="avatar-shadow" fill="#090b12" opacity=".24"><ellipse cx="60" cy="153" rx="33" ry="5"/></g>
           <g class="avatar-pants" fill="#303b49"><path d="M39 116h19l-2 28H40z"/><path d="M62 116h19l1 28H63z"/></g>
@@ -238,7 +238,10 @@
           </div>
         </div>
       </section>
-      <p class="below-note">Les expériences apparaîtront ici quand les jeux seront prêts.</p>
+      <section class="below-note" style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:17px;border:1px solid #343044;border-radius:14px;background:linear-gradient(120deg,#242033,#1b2029)">
+        <div><strong style="display:block;color:#f3f0ff;font-size:12px">Island Life · Île des Embruns</strong><span style="display:block;margin-top:5px;color:#9298a9;font-size:10px">Explore la ville et retrouve les joueurs connectés.</span></div>
+        <a href="/home.html?game=island-life" style="flex:0 0 auto;padding:10px 13px;border-radius:9px;background:#b7a0ff;color:#241a3b;font-size:10px;font-weight:800;text-decoration:none">Découvrir</a>
+      </section>
     </main>
   </div>
   <dialog class="auth-dialog" id="authDialog" aria-labelledby="authTitle">
@@ -279,6 +282,7 @@
     const authButton = document.querySelector('#authButton');
     const toast = document.querySelector('#toast');
     let signedInUser = null;
+    let accountProfile = null;
     const outfitPalettes = {
       ocean: { shirt: '#3d5874', pants: '#303b49' }, berry: { shirt: '#96515e', pants: '#46363e' },
       forest: { shirt: '#52745f', pants: '#39483f' }, lavender: { shirt: '#777093', pants: '#464157' },
@@ -307,6 +311,12 @@
       authButton.setAttribute('aria-label', user ? `Déconnexion de ${name}` : 'Se connecter ou créer un compte');
       document.querySelector('.profile-name').textContent = user ? name : 'Mon personnage';
       document.querySelector('.profile-handle').textContent = user ? `@${name}` : '@joueur';
+      if (user && accountProfile) {
+        const profileLink = `/profile.html?id=${encodeURIComponent(user.id)}`;
+        document.querySelector('#profileButton').onclick = () => { window.location.href = profileLink; };
+        document.querySelector('#coinBalance').textContent = accountProfile.coins.toLocaleString('fr-FR');
+        document.querySelector('#currencyLink').setAttribute('aria-label', `Solde : ${accountProfile.coins} pièces. Ouvrir la boutique.`);
+      }
       const adminNav = document.querySelector('#adminNav');
       if (adminNav) {
         adminNav.hidden = !user || user.role !== 'admin';
@@ -348,7 +358,10 @@
         form.reset();
         window.location.replace('/home.html');
       } catch (error) {
-        setAuthMessage(formName, error.message || 'Connexion au serveur impossible.');
+        const message = error instanceof TypeError
+          ? 'Impossible de joindre le serveur. Lance « npm run dev » dans le dossier du projet, puis ouvre l’adresse affichée dans le terminal.'
+          : error.message || 'Connexion au serveur impossible.';
+        setAuthMessage(formName, message);
       } finally {
         submit.disabled = false;
       }
@@ -395,9 +408,11 @@
         }
       })
       .catch(() => setSignedInUser(null));
-    function updateAvatarIllustrations() {
-      let styles = {};
-      try { styles = JSON.parse(localStorage.getItem('characterCustomization') || '{}'); } catch { styles = {}; }
+    function updateAvatarIllustrations(savedStyles = null) {
+      let styles = savedStyles || {};
+      if (!savedStyles) {
+        try { styles = JSON.parse(localStorage.getItem('characterCustomization') || '{}'); } catch { styles = {}; }
+      }
       const outfit = outfitPalettes[styles.outfitSelect] || outfitPalettes.ocean;
       const hair = hairPalettes[styles.hairColorSelect] || hairPalettes.brown;
       const skin = skinPalettes[styles.skinToneSelect] || skinPalettes.warm;
@@ -427,7 +442,6 @@
       if (!profileEditorFrame.hasAttribute('src')) profileEditorFrame.src = '/character.html?avatar=1&customize=1';
       profileDialog.showModal();
     }
-    document.querySelector('#profileButton').addEventListener('click', openCharacterCustomizer);
     document.querySelector('#sidebarProfile').addEventListener('click', openCharacterCustomizer);
     document.querySelectorAll('[data-open-customizer]').forEach((button) => button.addEventListener('click', openCharacterCustomizer));
     document.querySelector('#closeProfileDialog').addEventListener('click', () => profileDialog.close());
@@ -453,8 +467,8 @@
       }
       panel.innerHTML = users.map((profile) => `
         <article style="width:min(420px,100%);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px;border:1px solid #303341;border-radius:12px;background:#191b25;text-align:left">
-          <div><strong>@${profile.username}</strong><div style="color:#9298a9;font-size:11px;margin-top:4px">${profile.role === 'admin' ? 'Administrateur' : 'Joueur'}</div></div>
-          <button type="button" data-profile-action style="border:1px solid #554672;border-radius:9px;background:#302740;color:#e4d9ff;padding:8px 10px;font-size:11px"></button>
+          <div><a href="/profile.html?id=${encodeURIComponent(profile.id)}" style="color:#eee8ff;font-size:12px;font-weight:750;text-decoration:none">@${profile.username}</a><div style="color:${profile.isOnline ? '#8be0b0' : '#9298a9'};font-size:10px;margin-top:4px">${profile.isOnline ? 'En ligne' : 'Hors ligne'}</div></div>
+          <button type="button" data-remove-friend="${profile.id}" style="border:1px solid #554672;border-radius:9px;background:#302740;color:#e4d9ff;padding:8px 10px;font-size:10px">Retirer</button>
         </article>`).join('');
     }
 
@@ -480,7 +494,7 @@
         }
         panel.innerHTML = profile.friendRequests.map((profile) => `
           <article style="width:min(420px,100%);display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px;border:1px solid #303341;border-radius:12px;background:#191b25;text-align:left">
-            <strong>@${profile.username}</strong>
+            <a href="/profile.html?id=${encodeURIComponent(profile.id)}" style="color:#eee8ff;font-size:11px;font-weight:750;text-decoration:none">@${profile.username}</a>
             <span><button data-request-action="accept" data-user-id="${profile.id}" type="button" style="margin-right:6px;border:0;border-radius:8px;background:#77bc93;padding:8px">Accepter</button><button data-request-action="decline" data-user-id="${profile.id}" type="button" style="border:1px solid #554672;border-radius:8px;background:#302740;color:#fff;padding:8px">Refuser</button></span>
           </article>`).join('');
       } catch (error) { showToast(error.message); }
@@ -527,7 +541,7 @@
           }
           panel.innerHTML = result.users.map((profile) => `
             <article style="width:min(420px,100%);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px;border:1px solid #303341;border-radius:12px;background:#191b25;text-align:left">
-              <strong>@${profile.username}</strong>
+              <a href="/profile.html?id=${encodeURIComponent(profile.id)}" style="color:#eee8ff;font-size:11px;font-weight:750;text-decoration:none">@${profile.username}<span style="display:block;margin-top:4px;color:${profile.isOnline ? '#8be0b0' : '#9298a9'};font-size:9px">${profile.isOnline ? 'En ligne' : 'Hors ligne'}</span></a>
               <button data-add-friend="${profile.id}" type="button" style="border:1px solid #554672;border-radius:9px;background:#302740;color:#e4d9ff;padding:8px 10px;font-size:11px">Ajouter</button>
             </article>`).join('');
         } catch (error) { showToast(error.message); }
@@ -555,6 +569,18 @@
       loadGroups();
     });
     document.querySelector('#friendsPanel').addEventListener('click', async (event) => {
+      const removeButton = event.target.closest('[data-remove-friend]');
+      if (removeButton) {
+        try {
+          await apiRequest('/api/friends/remove', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: removeButton.dataset.removeFriend }),
+          });
+          showToast('Ami supprimé.');
+          loadFriends();
+        } catch (error) { showToast(error.message); }
+      }
       const leaveButton = event.target.closest('[data-leave-group]');
       if (leaveButton) {
         try {
@@ -587,6 +613,18 @@
     });
     document.querySelector('#profileDialog').addEventListener('close', updateAvatarIllustrations);
     updateAvatarIllustrations();
+    apiRequest('/api/profile/me').then((profile) => {
+      accountProfile = profile;
+      setSignedInUser(signedInUser);
+      if (profile.user.avatar) {
+        try { localStorage.setItem('characterCustomization', JSON.stringify(profile.user.avatar)); } catch {}
+        updateAvatarIllustrations(profile.user.avatar);
+      }
+      document.querySelector('#coinBalance').textContent = profile.coins.toLocaleString('fr-FR');
+      document.querySelector('#currencyLink').setAttribute('aria-label', `Solde : ${profile.coins} pièces. Ouvrir la boutique.`);
+      fetch('/api/presence', { method: 'POST', credentials: 'same-origin' });
+      setInterval(() => fetch('/api/presence', { method: 'POST', credentials: 'same-origin' }), 30_000);
+    }).catch((error) => showToast(error.message));
   </script>
 </body>
 </html>

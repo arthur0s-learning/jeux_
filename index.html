@@ -11,6 +11,18 @@
 			body { background: #e8edf2; }
 			.scene { position: fixed; inset: 0; }
 			canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+			.game-hud { position: fixed; z-index: 4; top: 14px; right: 16px; left: 16px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; pointer-events: none; font: 12px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; }
+			.game-hud[hidden] { display: none; }
+			.game-hud a,.game-hud button,.game-hud .game-info { pointer-events: auto; }
+			.game-hud a,.game-info,.game-interact { padding: 10px 13px; border: 1px solid #ffffff37; border-radius: 12px; background: #101725d9; color: #f3f5fa; text-decoration: none; backdrop-filter: blur(12px); }
+			.game-info { display: grid; gap: 3px; min-width: 130px; }
+			.game-info strong { color: #fff; font-size: 13px; }
+			.game-info span { color: #c2c9d6; font-size: 10px; }
+			.game-hud a,.game-interact { font-size: 11px; font-weight: 750; }
+			.game-interact { align-self: flex-start; border-color: #dac77b88; background: #2f2c20db; color: #ffedb0; cursor: pointer; }
+			.game-status { position: fixed; z-index: 4; bottom: 20px; left: 50%; max-width: min(460px,calc(100vw - 28px)); padding: 11px 15px; border: 1px solid #ffffff27; border-radius: 12px; background: #101725d9; color: #f3f5fa; font: 11px/1.5 Inter, ui-sans-serif, system-ui, sans-serif; text-align: center; transform: translateX(-50%); backdrop-filter: blur(12px); }
+			.game-status:empty { display: none; }
+			body.island-mode .customize-toggle,body.island-mode .customizer { display: none !important; }
 			body.avatar-mode { background: transparent; }
 			body.avatar-mode .customize-toggle,
 			body.avatar-mode .customizer:not(.avatar-editor-visible) { display: none !important; }
@@ -91,11 +103,19 @@
 			@media (max-width: 480px) {
 				.customize-toggle { top: 10px; right: 10px; padding: 10px 12px; }
 				.customizer { top: 62px; right: 10px; max-height: calc(100vh - 72px); padding: 15px; }
+				.game-hud { top: 8px; right: 8px; left: 8px; gap: 6px; }
+				.game-hud a,.game-info,.game-interact { padding: 8px 9px; font-size: 9px; }
 			}
 		</style>
 	</head>
 	<body>
 		<main class="scene" aria-label="Personnage 3D"></main>
+		<nav class="game-hud" id="gameHud" aria-label="Island Life" hidden>
+			<a href="/home.html" aria-label="Quitter Island Life et retourner à l’accueil">← Accueil</a>
+			<div class="game-info"><strong>Island Life</strong><span id="playerCount">Connexion à l’île…</span></div>
+			<button class="game-interact" id="interactButton" type="button">Interagir · E</button>
+		</nav>
+		<p class="game-status" id="gameStatus" role="status" aria-live="polite"></p>
 		<button class="customize-toggle" id="customizeToggle" type="button" aria-expanded="false" aria-controls="customizer">
 			<span class="customize-icon" aria-hidden="true">✦</span> Personnaliser
 		</button>
@@ -172,19 +192,35 @@
 		</aside>
 		<script type="module">
 			import * as THREE from '/three.module.js';
+			import { createIslandWorld } from '/island-world.js';
 
 			const pageParams = new URLSearchParams(location.search);
 			const avatarMode = pageParams.get('avatar') === '1';
+			const avatarUserId = pageParams.get('user');
+			const avatarEditorMode = pageParams.get('customize') === '1';
 			const multiplayerGameId = pageParams.get('game');
 			const multiplayerRoomId = pageParams.get('room');
+			const islandMode = multiplayerGameId === 'island-life';
 			let multiplayerSocket = null;
 			const remotePlayers = new Map();
 			const remotePlayerObjects = new Map();
+			let islandWorld = null;
+			let islandLayout = null;
+			const requestedObjectives = new Set();
+			let participationRewardRequested = false;
+			const gameStatus = document.querySelector('#gameStatus');
+			let gameStatusTimer;
+			function showGameStatus(text) {
+				gameStatus.textContent = text;
+				clearTimeout(gameStatusTimer);
+				if (text) gameStatusTimer = setTimeout(() => { gameStatus.textContent = ''; }, 4500);
+			}
 			if (avatarMode) document.body.classList.add('avatar-mode');
+			if (islandMode) document.body.classList.add('island-mode');
 
 			const scene = new THREE.Scene();
-			const perspectiveCamera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 100);
-			const orthographicCamera = new THREE.OrthographicCamera(-3.2, 3.2, 3.2, -3.2, 0.1, 100);
+			const perspectiveCamera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, islandMode ? 280 : 100);
+			const orthographicCamera = new THREE.OrthographicCamera(-3.2, 3.2, 3.2, -3.2, 0.1, islandMode ? 280 : 100);
 			let camera = perspectiveCamera;
 			const orbitTarget = new THREE.Vector3(0, 2.05, 0);
 			const orbit = new THREE.Spherical();
@@ -375,6 +411,29 @@
 				);
 				body.position.y = 1.25;
 				group.add(body);
+				const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 18, 14), new THREE.MeshStandardMaterial({ color: 0xc98f70 }));
+				head.position.y = 2.2;
+				group.add(head);
+				const labelCanvas = document.createElement('canvas');
+				labelCanvas.width = 256;
+				labelCanvas.height = 64;
+				const labelContext = labelCanvas.getContext('2d');
+				labelContext.fillStyle = '#17202ccc';
+				labelContext.beginPath();
+				labelContext.roundRect(2, 2, 252, 60, 16);
+				labelContext.fill();
+				labelContext.fillStyle = '#ffffff';
+				labelContext.font = 'bold 28px sans-serif';
+				labelContext.textAlign = 'center';
+				labelContext.textBaseline = 'middle';
+				labelContext.fillText(player.username, 128, 32, 235);
+				const nameTag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(labelCanvas), transparent: true }));
+				nameTag.position.y = 3.15;
+				nameTag.scale.set(2.4, 0.6, 1);
+				group.add(nameTag);
+				group.userData.body = body;
+				group.userData.head = head;
+				group.userData.nameTag = nameTag;
 				group.userData.userId = player.userId;
 				remotePlayerObjects.set(player.userId, group);
 				scene.add(group);
@@ -383,14 +442,41 @@
 			function updateRemotePlayer(player) {
 				remotePlayers.set(player.userId, player);
 				const group = remotePlayerObjects.get(player.userId) || createRemotePlayer(player);
-				group.position.set(player.position.x, player.position.y, player.position.z);
-				group.rotation.y = player.rotation;
+				group.userData.targetPosition = new THREE.Vector3(player.position.x, player.position.y, player.position.z);
+				group.userData.targetRotation = player.rotation;
+				const outfitColors = { ocean: 0x3d5874, berry: 0x96515e, forest: 0x52745f, lavender: 0x777093, sand: 0xa1815b };
+				const skinColors = { warm: 0xc98f70, light: 0xe5b394, olive: 0xa97556, deep: 0x754b3a };
+				group.userData.body.material.color.setHex(outfitColors[player.avatar?.outfitSelect] || outfitColors.ocean);
+				group.userData.head.material.color.setHex(skinColors[player.avatar?.skinToneSelect] || skinColors.warm);
+				if (player.username !== group.userData.nameTag.userData.username) {
+					group.userData.nameTag.userData.username = player.username;
+				}
 			}
 			if (multiplayerGameId && multiplayerRoomId) {
 				const socketUrl = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/multiplayer`;
 				multiplayerSocket = new WebSocket(socketUrl);
 				multiplayerSocket.addEventListener('open', () => {
 					multiplayerSocket.send(JSON.stringify({ type: 'join', gameId: multiplayerGameId, roomId: multiplayerRoomId }));
+					if (islandMode) {
+						document.querySelector('#playerCount').textContent = 'Connecté à l’île';
+						setTimeout(async () => {
+							if (participationRewardRequested) return;
+							participationRewardRequested = true;
+							try {
+								const response = await fetch('/api/rewards/participation', {
+									method: 'POST',
+									headers: { 'Content-Type': 'application/json' },
+									credentials: 'same-origin',
+									body: JSON.stringify({ gameId: multiplayerGameId }),
+								});
+								const result = await response.json();
+								if (response.ok) showGameStatus(`Récompense de participation : +${result.reward} pièces.`);
+								else if (response.status !== 409) showGameStatus(result.error || 'Récompense indisponible.');
+							} catch {
+								showGameStatus('La récompense de participation n’a pas pu être vérifiée.');
+							}
+						}, 61_000);
+					}
 				});
 				multiplayerSocket.addEventListener('message', (event) => {
 					let message;
@@ -406,17 +492,24 @@
 						remotePlayers.delete(message.userId);
 					}
 				});
+				multiplayerSocket.addEventListener('error', () => showGameStatus('La connexion multijoueur a été interrompue.'));
+				multiplayerSocket.addEventListener('close', () => {
+					if (islandMode) document.querySelector('#playerCount').textContent = 'Déconnecté';
+				});
 				addEventListener('beforeunload', () => multiplayerSocket?.close());
 			}
 			const playStartedAt = Date.now();
+			let lastStatsAt = playStartedAt;
 			setInterval(() => {
-				const seconds = Math.max(1, Math.round((Date.now() - playStartedAt) / 1000));
+				const now = Date.now();
+				const seconds = Math.max(1, Math.round((now - lastStatsAt) / 1000));
+				lastStatsAt = now;
 				fetch('/api/stats', {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
 					credentials: 'same-origin',
-					body: JSON.stringify({ gameId: multiplayerGameId || 'avatar-preview', seconds: 30 }),
-				}).catch(() => {});
+					body: JSON.stringify({ gameId: multiplayerGameId || 'avatar-preview', seconds }),
+				}).catch(() => showGameStatus('Les statistiques n’ont pas pu être synchronisées.'));
 			}, 30000);
 			const legPivots = [];
 			const armPivots = [];
@@ -523,6 +616,45 @@
 			head.add(neutralMouth);
 			blob(head, skinDetail, [-0.045, -0.19, 0.516], [0.012, 0.009, 0.006]);
 			blob(head, skinDetail, [0.045, -0.19, 0.516], [0.012, 0.009, 0.006]);
+			const hatMaterial = mat(0x77b9aa);
+			const headAccessory = new THREE.Group();
+			headAccessory.visible = false;
+			head.add(headAccessory);
+			const capDome = new THREE.Mesh(
+				new THREE.SphereGeometry(0.59, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+				hatMaterial,
+			);
+			capDome.position.y = 0.42;
+			capDome.scale.y = 0.75;
+			headAccessory.add(capDome);
+			const capBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.1, 24), hatMaterial);
+			capBrim.position.set(0, 0.4, 0.11);
+			headAccessory.add(capBrim);
+			const sunHatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.09, 32), hatMaterial);
+			sunHatBrim.position.y = 0.41;
+			headAccessory.add(sunHatBrim);
+			const sunHatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.42, 24), hatMaterial);
+			sunHatCrown.position.y = 0.65;
+			headAccessory.add(sunHatCrown);
+			const eyewearMaterial = new THREE.MeshStandardMaterial({ color: 0x3c3b4e, roughness: 0.4 });
+			const eyewear = new THREE.Group();
+			eyewear.visible = false;
+			head.add(eyewear);
+			for (const side of [-1, 1]) {
+				const lens = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.025, 8, 24), eyewearMaterial);
+				lens.position.set(side * 0.2, 0.05, 0.54);
+				eyewear.add(lens);
+				const tintedLens = new THREE.Mesh(
+					new THREE.CircleGeometry(0.13, 24),
+					new THREE.MeshBasicMaterial({ color: 0x393e50, transparent: true, opacity: 0.72 }),
+				);
+				tintedLens.position.set(side * 0.2, 0.05, 0.535);
+				eyewear.add(tintedLens);
+			}
+			const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.035), eyewearMaterial);
+			bridge.position.set(0, 0.05, 0.55);
+			eyewear.add(bridge);
+			let serverAvatar = {};
 
 			// Sol quadrillé de type repère de développement, avec ombres reçues.
 			const gridCanvas = document.createElement('canvas');
@@ -555,7 +687,26 @@
 			floor.position.y = -0.015;
 			floor.receiveShadow = true;
 			scene.add(floor);
-			floor.visible = !avatarMode;
+			floor.visible = !avatarMode && !islandMode;
+			if (islandMode) {
+				const response = await fetch('/island-layout.json', { cache: 'no-store' });
+				if (!response.ok) throw new Error('Impossible de charger la carte d’Island Life.');
+				islandLayout = await response.json();
+				islandWorld = createIslandWorld(scene, islandLayout);
+				character.position.set(0, 0, -7);
+				document.querySelector('#gameHud').hidden = false;
+				const refreshPlayerCount = async () => {
+					try {
+						const result = await fetch('/api/games', { cache: 'no-store' }).then((res) => res.json());
+						const game = result.games.find((entry) => entry.id === 'island-life');
+						if (game) document.querySelector('#playerCount').textContent = `${game.playerCount} joueur${game.playerCount === 1 ? '' : 's'} en ligne`;
+					} catch {
+						document.querySelector('#playerCount').textContent = 'Nombre de joueurs indisponible';
+					}
+				};
+				refreshPlayerCount();
+				setInterval(refreshPlayerCount, 10_000);
+			}
 
 			const canvas = renderer.domElement;
 			const cameraModeKeys = {

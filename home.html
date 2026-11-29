@@ -36,7 +36,7 @@
     .search::placeholder { color: #777d90; }
     .search:focus { border-color: #8d73da; box-shadow: 0 0 0 3px #a98cff20; }
     .top-spacer { flex: 1; }
-    .top-action { display: inline-flex; height: 38px; align-items: center; gap: 8px; padding: 0 13px; border: 1px solid #303341; border-radius: 11px; background: #1a1d28; color: #d7d9e3; font-size: 12px; font-weight: 700; cursor: pointer; transition: .18s ease; }
+    .top-action { display: inline-flex; height: 38px; align-items: center; gap: 8px; padding: 0 13px; border: 1px solid #303341; border-radius: 11px; background: #1a1d28; color: #d7d9e3; font-size: 12px; font-weight: 700; text-decoration: none; cursor: pointer; transition: .18s ease; }
     .top-action:hover { border-color: #61517f; background: #242131; }
     .coin { color: #ffd879; font-size: 15px; }
     .avatar { display: grid; width: 36px; height: 36px; place-items: center; border: 2px solid #51466e; border-radius: 50%; background: linear-gradient(140deg,#f6bc89,#bd735d); font-size: 18px; }
@@ -74,6 +74,7 @@
     .hero-cloud { position: absolute; display: grid; place-items: center; border: 1px solid #ffffff3d; border-radius: 28px; background: linear-gradient(145deg,#ffdc9b,#ed9b73); box-shadow: 0 18px 30px #271d4c55; }
     .hero-cloud.one { right: 56%; bottom: 43px; width: 83px; height: 83px; transform: rotate(-13deg); font-size: 43px; }
     .hero-cloud.two { right: 3%; bottom: 39px; width: 69px; height: 69px; border-radius: 23px; background: linear-gradient(145deg,#d7b4ff,#8c72dd); transform: rotate(14deg); font-size: 34px; }
+    .hero-avatar { position: absolute; z-index: 1; right: 8%; bottom: -5px; width: 205px; height: 270px; border: 0; background: transparent; pointer-events: none; }
     .hero-spark { position: absolute; color: #f9e69b; font-size: 24px; }
     .hero-spark.a { top: 24px; right: 11%; }
     .hero-spark.b { right: 52%; bottom: 150px; color: #d9caff; font-size: 17px; }
@@ -132,6 +133,7 @@
       .main { padding: 22px 20px 44px; }
       .hero { min-height: 250px; padding: 27px; }
       .hero-world { right: -7%; width: 45%; opacity: .8; }
+      .hero-avatar { right: 2%; width: 175px; }
       .game-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
       .top-action.create { display: none; }
     }
@@ -151,6 +153,7 @@
       .hero h1 { max-width: 270px; font-size: 31px; }
       .hero p { max-width: 260px; margin: 10px 0 17px; font-size: 11px; }
       .hero-world { right: -18%; bottom: -77px; width: 62%; opacity: .42; }
+      .hero-avatar { right: -5%; width: 145px; height: 225px; opacity: .82; }
       .hero-orb { width: 115px; height: 115px; }
       .hero-orb span { font-size: 60px; }
       .section-heading { margin-top: 25px; }
@@ -176,9 +179,9 @@
       <input class="search" id="gameSearch" type="search" placeholder="Rechercher un jeu ou un monde…" autocomplete="off" />
     </label>
     <span class="top-spacer"></span>
-    <button class="top-action create" type="button" data-action="create"><span aria-hidden="true">＋</span> Créer</button>
-    <button class="top-action" type="button" data-action="currency" aria-label="Solde : 250 pièces"><span class="coin" aria-hidden="true">✦</span> 250</button>
-    <button class="avatar" type="button" data-action="profile" aria-label="Profil joueur">🙂</button>
+    <a class="top-action create" href="/lobby.html"><span aria-hidden="true">♧</span> Amis</a>
+    <a class="top-action" id="walletLink" href="/shop.html" aria-label="Ouvrir la boutique et consulter le solde"><span class="coin" aria-hidden="true">✦</span> <span id="coinBalance">…</span></a>
+    <a class="avatar" id="profileShortcut" href="/profile.html" aria-label="Mon profil">🙂</a>
   </header>
   <div class="layout" id="home">
     <aside class="sidebar" aria-label="Navigation principale">
@@ -187,26 +190,31 @@
         <button class="nav-button active" type="button" data-nav="home"><span class="nav-icon" aria-hidden="true">⌂</span><span>Accueil</span></button>
         <button class="nav-button" type="button" data-nav="discover"><span class="nav-icon" aria-hidden="true">◈</span><span>Découvrir</span></button>
         <button class="nav-button" type="button" data-nav="favorites"><span class="nav-icon" aria-hidden="true">♡</span><span>Favoris</span></button>
-      </nav>
-      <div class="sidebar-divider"></div>
-      <p class="side-label">Tes mondes</p>
-      <nav class="side-nav">
         <button class="nav-button" type="button" data-nav="recent"><span class="nav-icon" aria-hidden="true">◷</span><span>Récemment joués</span></button>
       </nav>
-      <div class="sidebar-note"><strong>Ton prochain monde t’attend</strong><p>Explore les créations de la communauté et garde tes préférées à portée de clic.</p></div>
+      <div class="sidebar-divider"></div>
+      <p class="side-label">Ta communauté</p>
+      <nav class="side-nav">
+        <a class="nav-button" href="/lobby.html"><span class="nav-icon" aria-hidden="true">♧</span><span>Amis et groupes</span></a>
+        <a class="nav-button" href="/shop.html"><span class="nav-icon" aria-hidden="true">✦</span><span>Boutique</span></a>
+        <a class="nav-button" href="/profile.html" id="sidebarProfile"><span class="nav-icon" aria-hidden="true">◉</span><span>Mon profil</span></a>
+      </nav>
+      <div class="sidebar-note"><strong>Une île à explorer</strong><p>Retrouve les autres joueurs à Island Life et découvre les quartiers des Embruns.</p></div>
     </aside>
     <main class="main">
       <section class="hero" aria-labelledby="heroTitle">
         <div class="hero-copy">
           <span class="eyebrow"><span class="eyebrow-dot"></span> Le monde à la une</span>
           <h1 id="heroTitle">Des mondes à découvrir. Des histoires à inventer.</h1>
-          <p>Pars à l’aventure, retrouve tes amis ou construis ton propre univers. Le terrain de jeu est à toi.</p>
-          <button class="primary-button" type="button" data-play="cloudbound"><span aria-hidden="true">▶</span> Explorer le monde</button>
+          <p id="heroSubtitle">Pars à l’aventure, retrouve tes amis et explore ton prochain monde.</p>
+          <button class="primary-button" type="button" id="featuredPlay"><span aria-hidden="true">▶</span> Explorer Island Life</button>
+          <button class="text-link" type="button" id="dailyReward">Récupérer mes 25 pièces quotidiennes</button>
         </div>
         <div class="hero-world" aria-hidden="true">
           <span class="hero-spark a">✦</span><span class="hero-spark b">✧</span>
           <div class="hero-cloud one">🌤️</div><div class="hero-orb"><span>🏝️</span></div><div class="hero-cloud two">💎</div>
         </div>
+        <iframe class="hero-avatar" src="/character.html?avatar=1" title="Ton avatar actuel" tabindex="-1"></iframe>
       </section>
       <section aria-labelledby="popularTitle">
         <div class="section-heading">
@@ -224,7 +232,7 @@
       </section>
       <section aria-labelledby="gamesTitle">
         <div class="section-heading games-heading">
-          <div><h2 id="gamesTitle">Expériences populaires</h2><p id="resultsLabel">Les mondes dont tout le monde parle</p></div>
+          <div><h2 id="gamesTitle">Jeux jouables</h2><p id="resultsLabel">Des mondes ouverts à tous les joueurs connectés</p></div>
           <span class="sort-label">Mis en avant</span>
         </div>
         <div class="game-grid" id="gameGrid" aria-live="polite"></div>
@@ -237,42 +245,63 @@
     <div class="dialog-content">
       <h2 id="dialogTitle"></h2>
       <p id="dialogDescription"></p>
-      <div class="dialog-actions"><button class="dialog-close" type="button" id="dialogClose">Retour</button><button class="dialog-join" type="button" id="dialogJoin">Bientôt disponible</button></div>
+      <div class="dialog-actions"><button class="dialog-close" type="button" id="dialogClose">Retour</button><button class="dialog-join" type="button" id="dialogJoin">Rejoindre</button></div>
     </div>
   </dialog>
   <script>
-    fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' })
-      .then((response) => response.ok ? response.json() : Promise.reject())
-      .then(({ user }) => {
-        if (!user) window.location.replace('/');
-      })
-      .catch(() => window.location.replace('/'));
-
-    let games = [];
-    fetch('/api/games', { credentials: 'same-origin', cache: 'no-store' })
-      .then((response) => response.ok ? response.json() : Promise.reject())
-      .then(({ games: publishedGames }) => {
-        games = publishedGames.map((game) => ({ creator: 'Plateforme', tag: game.category, ...game }));
-        renderGames();
-      })
-      .catch(() => { resultsLabel.textContent = 'Impossible de charger le catalogue.'; });
     const gameGrid = document.querySelector('#gameGrid');
     const searchInput = document.querySelector('#gameSearch');
     const filters = document.querySelector('#categoryFilters');
     const resultsLabel = document.querySelector('#resultsLabel');
-    const favoriteKey = 'playground-favorites';
-    const recentKey = 'playground-recent';
+    const gameDialog = document.querySelector('#gameDialog');
     let favorites = new Set();
     let recentGames = new Set();
     let selectedCategory = 'all';
     let selectedNav = 'home';
-    try { favorites = new Set(JSON.parse(localStorage.getItem(favoriteKey) || '[]')); } catch { favorites = new Set(); }
-    try { recentGames = new Set(JSON.parse(localStorage.getItem(recentKey) || '[]')); } catch { recentGames = new Set(); }
+    let games = [];
+    let profile = null;
+    let selectedGame = null;
+    let toastTimer;
+
+    async function apiRequest(url, options = {}) {
+      const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', ...options });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'La demande a échoué.');
+      return result;
+    }
+
+    function showToast(message) {
+      resultsLabel.textContent = message;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { if (profile) renderGames(); }, 3200);
+    }
+
+    function updateAccount() {
+      document.querySelector('#coinBalance').textContent = profile.coins.toLocaleString('fr-FR');
+      document.querySelector('#walletLink').setAttribute('aria-label', `Solde : ${profile.coins} pièces. Ouvrir la boutique.`);
+      document.querySelector('#profileShortcut').href = `/profile.html?id=${encodeURIComponent(profile.user.id)}`;
+      document.querySelector('#sidebarProfile').href = `/profile.html?id=${encodeURIComponent(profile.user.id)}`;
+      document.querySelector('#heroTitle').textContent = `Bienvenue, @${profile.user.username}`;
+      document.querySelector('#heroSubtitle').textContent = 'Ton avatar, tes amis et les mondes de Playground sont ici.';
+      const dailyButton = document.querySelector('#dailyReward');
+      dailyButton.disabled = profile.dailyRewardClaimed;
+      dailyButton.textContent = profile.dailyRewardClaimed
+        ? 'Récompense quotidienne récupérée'
+        : 'Récupérer mes 25 pièces quotidiennes';
+    }
+
+    function renderCategoryFilters() {
+      const categories = ['all', ...new Set(games.map((game) => game.category))];
+      filters.innerHTML = categories.map((category) => {
+        const label = category === 'all' ? 'Tout' : category;
+        return `<button class="category-chip${category === selectedCategory ? ' active' : ''}" type="button" data-category="${category}">${label}</button>`;
+      }).join('');
+    }
 
     function renderGames() {
       const query = searchInput.value.trim().toLocaleLowerCase('fr');
       const visibleGames = games.filter((game) => {
-        const matchesSearch = `${game.name} ${game.category} ${game.creator}`.toLocaleLowerCase('fr').includes(query);
+        const matchesSearch = `${game.name} ${game.category}`.toLocaleLowerCase('fr').includes(query);
         const matchesCategory = selectedCategory === 'all' || game.category === selectedCategory;
         const matchesFavorites = selectedNav !== 'favorites' || favorites.has(game.id);
         const matchesRecent = selectedNav !== 'recent' || recentGames.has(game.id);
@@ -285,7 +314,11 @@
       if (visibleGames.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'empty-state';
-        empty.innerHTML = '<strong>Aucun monde trouvé</strong>Essaie un autre nom ou choisis une autre catégorie.';
+        const title = document.createElement('strong');
+        title.textContent = 'Aucun monde trouvé';
+        const description = document.createElement('span');
+        description.textContent = 'Essaie un autre nom ou choisis une autre catégorie.';
+        empty.append(title, description);
         gameGrid.append(empty);
         return;
       }
@@ -303,17 +336,27 @@
         emoji.textContent = game.emoji;
         const sticker = document.createElement('span');
         sticker.className = 'cover-sticker';
-        sticker.textContent = game.tag;
+        sticker.textContent = game.category;
         const favorite = document.createElement('button');
         favorite.className = 'favorite-button';
         favorite.type = 'button';
         favorite.setAttribute('aria-label', favorites.has(game.id) ? `Retirer ${game.name} des favoris` : `Ajouter ${game.name} aux favoris`);
         favorite.setAttribute('aria-pressed', String(favorites.has(game.id)));
         favorite.textContent = favorites.has(game.id) ? '♥' : '♡';
-        favorite.addEventListener('click', () => {
-          if (favorites.has(game.id)) favorites.delete(game.id); else favorites.add(game.id);
-          try { localStorage.setItem(favoriteKey, JSON.stringify([...favorites])); } catch { /* Les favoris restent actifs pour cette session. */ }
-          renderGames();
+        favorite.addEventListener('click', async () => {
+          favorite.disabled = true;
+          try {
+            const result = await apiRequest('/api/favorites', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ gameId: game.id, favorite: !favorites.has(game.id) }),
+            });
+            favorites = new Set(result.favorites);
+            renderGames();
+          } catch (error) {
+            showToast(error.message);
+            favorite.disabled = false;
+          }
         });
         art.append(emoji, sticker);
         cover.append(art, favorite);
@@ -326,7 +369,11 @@
         title.textContent = game.name;
         const meta = document.createElement('div');
         meta.className = 'game-meta';
-        meta.innerHTML = `<span class="player-dot"></span><span>Partie disponible</span>`;
+        const playerDot = document.createElement('span');
+        playerDot.className = 'player-dot';
+        const playerCount = document.createElement('span');
+        playerCount.textContent = `${game.playerCount || 0} joueur${game.playerCount === 1 ? '' : 's'} en ligne`;
+        meta.append(playerDot, playerCount);
         const play = document.createElement('button');
         play.className = 'play-button';
         play.type = 'button';
@@ -340,13 +387,9 @@
       });
     }
 
-    const gameDialog = document.querySelector('#gameDialog');
     function openGame(game) {
-      if (game.id) {
-        recentGames.delete(game.id);
-        recentGames.add(game.id);
-        try { localStorage.setItem(recentKey, JSON.stringify([...recentGames])); } catch { /* L’historique reste actif pour cette session. */ }
-      }
+      if (!game) return;
+      selectedGame = game;
       document.querySelector('#dialogTitle').textContent = game.name;
       document.querySelector('#dialogDescription').textContent = game.description;
       const dialogCover = document.querySelector('#dialogCover');
@@ -354,13 +397,23 @@
       dialogCover.textContent = game.emoji;
       gameDialog.showModal();
     }
-    document.querySelector('[data-play="cloudbound"]').addEventListener('click', () => openGame(games[0]));
+    document.querySelector('#featuredPlay').addEventListener('click', () => openGame(games.find((game) => game.id === 'island-life')));
     document.querySelector('#dialogClose').addEventListener('click', () => gameDialog.close());
-    document.querySelector('#dialogJoin').textContent = 'Rejoindre';
-    document.querySelector('#dialogJoin').addEventListener('click', () => {
-      const title = document.querySelector('#dialogTitle').textContent;
-      const game = games.find((entry) => entry.name === title);
-      if (game) window.location.href = `/character.html?game=${encodeURIComponent(game.id)}&room=${encodeURIComponent(`public-${game.id}`)}`;
+    document.querySelector('#dialogJoin').addEventListener('click', async (event) => {
+      if (!selectedGame) return;
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        const { roomId } = await apiRequest('/api/games/join', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gameId: selectedGame.id }),
+        });
+        window.location.href = `/character.html?game=${encodeURIComponent(selectedGame.id)}&room=${encodeURIComponent(roomId)}`;
+      } catch (error) {
+        showToast(error.message);
+        button.disabled = false;
+      }
     });
     searchInput.addEventListener('input', renderGames);
     filters.addEventListener('click', (event) => {
@@ -374,7 +427,7 @@
       button.addEventListener('click', () => {
         selectedNav = button.dataset.nav;
         document.querySelectorAll('[data-nav]').forEach((item) => item.classList.toggle('active', item === button));
-        if (selectedNav === 'favorites') {
+        if (selectedNav === 'favorites' || selectedNav === 'recent') {
           selectedCategory = 'all';
           filters.querySelectorAll('.category-chip').forEach((chip, index) => chip.classList.toggle('active', index === 0));
         }
@@ -383,24 +436,41 @@
     });
     document.querySelector('#seeAll').addEventListener('click', () => {
       selectedCategory = 'all';
-      selectedNav = 'home';
+      selectedNav = 'discover';
       searchInput.value = '';
-      document.querySelectorAll('[data-nav]').forEach((item) => item.classList.toggle('active', item.dataset.nav === 'home'));
+      document.querySelectorAll('[data-nav]').forEach((item) => item.classList.toggle('active', item.dataset.nav === selectedNav));
       filters.querySelectorAll('.category-chip').forEach((chip, index) => chip.classList.toggle('active', index === 0));
       renderGames();
     });
-    document.querySelectorAll('[data-action]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const messages = {
-          create: 'La création de mondes sera disponible dans une prochaine étape.',
-          currency: 'Les pièces serviront bientôt à débloquer des objets et accessoires.',
-          profile: 'Le profil joueur arrive bientôt.',
-        };
-        const game = { name: button.dataset.action === 'profile' ? 'Ton espace' : 'Bientôt disponible', description: messages[button.dataset.action], emoji: '✨', colors: ['#5b4c85', '#26263f'] };
-        openGame(game);
-      });
+    document.querySelector('#dailyReward').addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        const result = await apiRequest('/api/rewards/daily', { method: 'POST' });
+        profile.coins = result.coins;
+        profile.dailyRewardClaimed = true;
+        updateAccount();
+        showToast(`Tu as reçu ${result.reward} pièces.`);
+      } catch (error) {
+        showToast(error.message);
+        button.disabled = profile.dailyRewardClaimed;
+      }
     });
-    renderGames();
+    Promise.all([apiRequest('/api/profile/me'), apiRequest('/api/games')])
+      .then(([me, catalogue]) => {
+        profile = me;
+        games = catalogue.games;
+        favorites = new Set(me.favorites);
+        recentGames = new Set(me.recentGames);
+        updateAccount();
+        renderCategoryFilters();
+        renderGames();
+        fetch('/api/presence', { method: 'POST', credentials: 'same-origin' });
+        setInterval(() => fetch('/api/presence', { method: 'POST', credentials: 'same-origin' }), 30_000);
+        const requestedGame = new URLSearchParams(location.search).get('game');
+        if (requestedGame) openGame(games.find((game) => game.id === requestedGame));
+      })
+      .catch((error) => { resultsLabel.textContent = error.message || 'Impossible de charger le catalogue.'; });
   </script>
 </body>
 </html>
