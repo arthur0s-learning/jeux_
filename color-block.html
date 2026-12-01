@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Color Block</title>
+  <style>
+    * { box-sizing:border-box; } html,body { width:100%;height:100%;margin:0;overflow:hidden;background:#090d24;font-family:Inter,system-ui,sans-serif; }
+    canvas { display:block; }
+    .hud { position:fixed;z-index:3;inset:16px 16px auto;display:flex;justify-content:space-between;pointer-events:none;color:white }
+    .hud a,.panel button { pointer-events:auto;border:1px solid #ffffff38;border-radius:10px;background:#10152dcc;color:white;text-decoration:none;padding:10px 12px;font-weight:800 }
+    .round { text-align:center;font-size:20px;font-weight:900;text-shadow:0 2px 12px #000 }
+    .color { font-size:34px;letter-spacing:.08em;text-transform:uppercase }
+    .panel { position:fixed;z-index:4;left:50%;top:50%;width:min(430px,calc(100vw - 32px));padding:24px;border:1px solid #ffffff38;border-radius:20px;background:#11162be8;color:white;text-align:center;transform:translate(-50%,-50%);box-shadow:0 30px80px #0008 }
+    .panel[hidden]{display:none}.panel h1{margin:0 0 8px}.panel p{color:#cbd1e5}.panel button{cursor:pointer;margin:6px}
+  </style>
+</head>
+<body>
+  <nav class="hud"><a href="/home.html">← Accueil</a><div class="round"><div id="phase">Préparation</div><div class="color" id="colorName">SOLO</div><div id="timer">3</div></div><div id="stats">Manches · 0</div></nav>
+  <section class="panel" id="startPanel"><h1>Color Block</h1><p>Rejoins la couleur annoncée avant la fin du chrono. Mauvaise case ou chute = élimination.</p><button id="startSolo">Commencer en solo</button><button id="startMulti">Mode multijoueur</button></section>
+  <section class="panel" id="endPanel" hidden><h1 id="endTitle">Partie terminée</h1><p id="endStats"></p><button id="retry">Rejouer</button><a href="/home.html" style="color:white">Retour à l'accueil</a></section>
+  <script type="module">
+    import * as THREE from '/three.module.js';
+    const params=new URLSearchParams(location.search), roomId=params.get('room');
+    const scene=new THREE.Scene();scene.background=new THREE.Color(0x090d24);scene.fog=new THREE.Fog(0x090d24,30,70);
+    const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.1,200);camera.position.set(14,18,16);camera.lookAt(0,0,0);
+    let cameraDistance=12,cameraYaw=0,cameraPitch=.42,dragging=false,lastPointer={x:0,y:0};
+    const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;document.body.append(renderer.domElement);
+    scene.add(new THREE.HemisphereLight(0xddeaff,0x252b50,2));const sun=new THREE.DirectionalLight(0xffffff,3);sun.position.set(10,20,12);sun.castShadow=true;scene.add(sun);
+    const palette=[['ROUGE',0xff5267],['BLEU',0x4b86ff],['JAUNE',0xffd166],['VERT',0x50c878],['VIOLET',0x9b6dff],['ORANGE',0xff9f43],['ROSE',0xff78b7],['CYAN',0x38d9d0]];
+    const tiles=[], tileSize=1.45, gridSize=13;
+    const tileGroup=new THREE.Group();scene.add(tileGroup);
+    for(let x=-6;x<=6;x++)for(let z=-6;z<=6;z++){const choice=palette[(Math.abs(x*7+z*5)+((x+z)%3+3))%palette.length];const tile=new THREE.Mesh(new THREE.BoxGeometry(tileSize,.32,tileSize),new THREE.MeshStandardMaterial({color:choice[1],roughness:.45,metalness:.08}));tile.position.set(x*1.5,-.16,z*1.5);tile.userData={color:choice[0],baseY:-.16};tile.receiveShadow=true;tile.castShadow=true;tileGroup.add(tile);tiles.push(tile)}
+    function createAvatar(outfit='ocean',skin='warm'){
+      const group=new THREE.Group();
+      const outfitColors={ocean:0x3d5874,berry:0x96515e,forest:0x52745f,lavender:0x777093,sand:0xa1815b};
+      const skinColors={warm:0xc98f70,light:0xe5b394,olive:0xa97556,deep:0x754b3a};
+      const pants=new THREE.MeshStandardMaterial({color:0x303b49,roughness:.8});
+      const top=new THREE.MeshStandardMaterial({color:outfitColors[outfit]||outfitColors.ocean,roughness:.75});
+      const skinMat=new THREE.MeshStandardMaterial({color:skinColors[skin]||skinColors.warm,roughness:.8});
+      const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.38,.62,5,10),top);torso.position.y=1.05;torso.castShadow=true;group.add(torso);
+      const head=new THREE.Mesh(new THREE.SphereGeometry(.32,18,14),skinMat);head.position.y=1.78;head.castShadow=true;group.add(head);
+      const hair=new THREE.Mesh(new THREE.SphereGeometry(.33,16,10,0,Math.PI*2,0,Math.PI*.48),new THREE.MeshStandardMaterial({color:0x39271f}));hair.position.y=1.99;hair.scale.z=.92;hair.castShadow=true;group.add(hair);
+      group.userData={legs:[],arms:[],top,pants,skinMat,hair};
+      for(const side of [-1,1]){
+        const leg=new THREE.Group();leg.position.set(side*.18,.72,0);
+        const limb=new THREE.Mesh(new THREE.CapsuleGeometry(.11,.48,4,8),pants);limb.position.y=-.18;limb.castShadow=true;leg.add(limb);group.add(leg);group.userData.legs.push(leg);
+        const arm=new THREE.Group();arm.position.set(side*.48,1.22,0);
+        const sleeve=new THREE.Mesh(new THREE.CapsuleGeometry(.095,.52,4,8),top);sleeve.position.y=-.25;sleeve.castShadow=true;arm.add(sleeve);group.add(arm);group.userData.arms.push(arm);
+      }
+      group.userData.height=2.12;
+      scene.add(group);
+      return group;
+    }
+    const player=createAvatar();
+    let keys=new Set(),active=false,eliminated=false,round=0,requestedColor='',roundTimer=0,startedAt=0,last=performance.now(),finishSent=false,multiplayer=false,socket=null,remote=new Map(),matchId='',waitingForMatch=true;
+    let jumpVelocity=0,jumpHeight=0,walkCycle=0,walkBlend=0;
+    function syncRemotePlayers(){for(const [id,group] of remote){if(!group.userData.target)continue;group.position.lerp(group.userData.target,.18)}}
+    function createRemotePlayer(player){const group=createAvatar(player.avatar?.outfitSelect,player.avatar?.skinToneSelect);remote.set(player.userId,group)}
+    function resetRound(){
+      round++;
+      const duration=Math.max(3,round<2?10:round<4?8:round<7?6:round<10?5:3);
+      const target=palette[Math.floor(Math.random()*palette.length)][0];
+      requestedColor=target;
+      document.querySelector('#phase').textContent=`Manche ${round}`;
+      document.querySelector('#colorName').textContent=target;
+      document.querySelector('#stats').textContent=`Manches · ${round-1}`;
+      roundTimer=duration;
+      for(const tile of tiles){
+        const p=palette[Math.floor(Math.random()*palette.length)];
+        tile.userData.color=p[0];
+        tile.userData.falling=false;
+        tile.material.color.setHex(p[1]);
+        tile.visible=true;
+        tile.position.set(tile.position.x,-.16,tile.position.z);
+        tile.rotation.set(0,0,0);
+      }
+      const targetTiles=tiles.filter(t=>t.userData.color===target);
+      if(!targetTiles.length){
+        const t=tiles[Math.floor(Math.random()*tiles.length)];
+        t.userData.color=target;
+        t.material.color.setHex(palette.find(p=>p[0]===target)[1]);
+      }
+    }
+    function resolveRound(){
+      const onTile=tiles.find(t=>Math.abs(player.position.x-t.position.x)<tileSize*.72&&Math.abs(player.position.z-t.position.z)<tileSize*.72);
+      const alive=onTile&&onTile.userData.color===requestedColor&&player.position.y>-1;
+      if(!alive){
+        eliminated=true;
+        if(multiplayer&&socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'eliminated'}));
+        endGame();
+        return;
+      }
+      for(const t of tiles)if(t.userData.color!==requestedColor)t.userData.falling=true;
+      roundTimer=999;
+      document.querySelector('#phase').textContent='Manche réussie';
+      document.querySelector('#timer').textContent='Plaques restaurées';
+      setTimeout(()=>{
+        for(const tile of tiles){
+          tile.userData.falling=false;
+          tile.visible=true;
+          tile.position.set(tile.position.x,-.16,tile.position.z);
+          tile.rotation.set(0,0,0);
+        }
+      },600);
+      setTimeout(resetRound,1500);
+    }
+    function showGameMessage(text){
+      document.querySelector('#phase').textContent=text;
+    }
+    function showMatchFinished(winner,players){
+      active=false;eliminated=true;
+      const ordering=(players||[]).map((player,index)=>`${index+1}. ${player.username}`).join(' · ');
+      document.querySelector('#endTitle').textContent=winner?.username?`${winner.username} remporte la partie`:'Partie terminée';
+      document.querySelector('#endStats').textContent=`${round} manches · Classement : ${ordering||'joueur unique'}`;
+      document.querySelector('#endPanel').hidden=false;
+    }
+    function startServerRound(serverRound,target,duration,seed){
+      round=serverRound;
+      requestedColor=target;
+      roundTimer=duration;
+      active=true;
+      document.querySelector('#phase').textContent=`Manche ${round}`;
+      document.querySelector('#colorName').textContent=target;
+      document.querySelector('#stats').textContent=`Manches · ${round-1}`;
+      for(let i=0;i<tiles.length;i++){
+        const value=Math.abs(seed+i*13+serverRound*17)%palette.length;
+        const p=palette[value];
+        tiles[i].userData.color=p[0];
+        tiles[i].material.color.setHex(p[1]);
+        tiles[i].userData.falling=false;
+        tiles[i].visible=true;
+        tiles[i].position.set(tiles[i].position.x,-.16,tiles[i].position.z);
+        tiles[i].rotation.set(0,0,0);
+      }
+      const targetTiles=tiles.filter(tile=>tile.userData.color===target);
+      if(!targetTiles.length){
+        const tile=tiles[Math.abs(seed+serverRound*5)%tiles.length];
+        tile.userData.color=target;
+        tile.material.color.setHex(palette.find(p=>p[0]===target)[1]);
+      }
+    }
+    function endGame(){active=false;finishSent=true;const survived=Math.floor((performance.now()-startedAt)/1000);document.querySelector('#endStats').textContent=`${round-1} manches réussies · ${survived}s de survie`;document.querySelector('#endPanel').hidden=false;if(!matchId)return;fetch('/api/color-block/finish',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({matchId,rounds:Math.max(0,round-1),survivedSeconds:survived})}).then(r=>r.json()).then(r=>{if(r.reward)document.querySelector('#endStats').textContent+=` · +${r.reward} pièces · meilleur : ${r.best}`}).catch(()=>{})}
+    function start(mode){document.querySelector('#startPanel').hidden=true;active=false;eliminated=false;round=0;finishSent=false;startedAt=performance.now();player.position.set(0,0,0);player.position.y=0;multiplayer=mode==='multi';
+      fetch('/api/profile/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(profile=>{
+        const avatar=profile?.user?.avatar||profile?.avatar||{};
+        const outfit={ocean:0x3d5874,berry:0x96515e,forest:0x52745f,lavender:0x777093,sand:0xa1815b};
+        const skin={warm:0xc98f70,light:0xe5b394,olive:0xa97556,deep:0x754b3a};
+        player.userData.top.color.setHex(outfit[avatar.outfitSelect]||outfit.ocean);
+        player.userData.skinMat.color.setHex(skin[avatar.skinToneSelect]||skin.warm);
+      }).catch(()=>{});
+      if(roomId){socket=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws/multiplayer`);socket.addEventListener('open',()=>socket.send(JSON.stringify({type:'join',gameId:'color-block',roomId})));socket.addEventListener('message',event=>{let m;try{m=JSON.parse(event.data)}catch{return}if(m.type==='matchState'){matchId=m.match.matchId;waitingForMatch=false}if(m.type==='roundState'){matchId=m.matchId;startServerRound(m.round,m.target,m.duration,m.seed)}if(m.type==='playerEliminated'&&m.userId!==undefined)showGameMessage(`${m.username||'Un joueur'} a été éliminé.`);if(m.type==='matchFinished')showMatchFinished(m.winner,m.players);if(multiplayer&&m.type==='joined')m.players.forEach(p=>{createRemotePlayer(p);remote.get(p.userId).userData.target=new THREE.Vector3(p.position.x,p.position.y,p.position.z)});if(multiplayer&&m.type==='playerJoined'){createRemotePlayer(m.player);remote.get(m.player.userId).userData.target=new THREE.Vector3(m.player.position.x,m.player.position.y,m.player.position.z)}if(multiplayer&&m.type==='playerState'){const group=remote.get(m.player.userId)||(()=>{createRemotePlayer(m.player);return remote.get(m.player.userId)})();group.userData.target=new THREE.Vector3(m.player.position.x,m.player.position.y,m.player.position.z)}if(multiplayer&&m.type==='playerLeft'){const group=remote.get(m.userId);if(group){scene.remove(group);remote.delete(m.userId)}}});}
+      let wait=5;document.querySelector('#phase').textContent='Départ dans';document.querySelector('#colorName').textContent='ARENA';document.querySelector('#timer').textContent=wait;
+      const waitTimer=setInterval(()=>{wait-=1;document.querySelector('#timer').textContent=wait>0?wait:'C\'EST PARTI';if(wait<=0){clearInterval(waitTimer);startedAt=performance.now();if(multiplayer&&socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'startRound',round:1}));else{active=true;resetRound()}}},1000)}
+    document.querySelector('#startSolo').addEventListener('click',()=>start('solo'));document.querySelector('#startMulti').addEventListener('click',()=>start('multi'));document.querySelector('#retry').addEventListener('click',()=>{document.querySelector('#endPanel').hidden=true;start('solo')});
+    addEventListener('keydown',e=>{
+      keys.add(e.key.toLowerCase());
+      if(e.code==='Space'&&!e.repeat&&jumpHeight===0){jumpVelocity=6.2}
+    });
+    addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+    renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastPointer={x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId)});
+    renderer.domElement.addEventListener('pointermove',e=>{if(!dragging)return;const dx=e.clientX-lastPointer.x,dy=e.clientY-lastPointer.y;lastPointer={x:e.clientX,y:e.clientY};cameraYaw-=dx*.006;cameraPitch=THREE.MathUtils.clamp(cameraPitch+dy*.004,.12,1.25)});
+    renderer.domElement.addEventListener('pointerup',()=>{dragging=false});
+    renderer.domElement.addEventListener('wheel',e=>{e.preventDefault();cameraDistance=THREE.MathUtils.clamp(cameraDistance*Math.exp(e.deltaY*.001),.35,28)},{passive:false});
+    function animate(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(active&&!eliminated){
+      const dx=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('q')||keys.has('a')||keys.has('arrowleft')?1:0);
+      const dz=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('z')||keys.has('w')||keys.has('arrowup')?1:0);
+      const len=Math.hypot(dx,dz)||1;
+      const speed=keys.has('shift')?8.2:4.8;
+      if(dx||dz){const moveX=dx/len,moveZ=dz/len;player.position.x+=moveX*speed*dt;player.position.z+=moveZ*speed*dt;player.rotation.y=Math.atan2(moveX,moveZ)}
+      player.position.x=THREE.MathUtils.clamp(player.position.x,-9,9);player.position.z=THREE.MathUtils.clamp(player.position.z,-9,9);
+      if(jumpVelocity!==0||jumpHeight>0){jumpVelocity-=16*dt;jumpHeight=Math.max(0,jumpHeight+jumpVelocity*dt);if(jumpHeight===0)jumpVelocity=0}
+      player.position.y=jumpHeight;
+      const isMoving=dx!==0||dz!==0;walkBlend+=( (isMoving?1:0)-walkBlend)*Math.min(1,dt*10);if(isMoving)walkCycle+=dt*(keys.has('shift')?13:9);
+      for(const leg of player.userData.legs)leg.rotation.x=Math.sin(walkCycle+(leg===player.userData.legs[0]?0:Math.PI))*walkBlend*.65;
+      for(const arm of player.userData.arms)arm.rotation.x=-Math.sin(walkCycle+(arm===player.userData.arms[0]?0:Math.PI))*walkBlend*.45;
+      if(multiplayer&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'state',position:{x:player.position.x,y:player.position.y,z:player.position.z},rotation:player.rotation.y}))}
+      roundTimer-=dt;document.querySelector('#timer').textContent=Math.max(0,roundTimer).toFixed(1)+' s';if(roundTimer<=0){resolveRound();roundTimer=999}
+    }syncRemotePlayers();
+      for(const t of tiles){if(t.userData.falling){t.position.y-=dt*7;t.rotation.z+=dt*(t.position.x>=0?1:-1);if(t.position.y<-8)t.visible=false}}
+      const target=new THREE.Vector3(player.position.x,player.position.y+1.1,player.position.z);
+      const distance=cameraDistance;
+      camera.position.set(target.x+Math.sin(cameraYaw)*distance*Math.cos(cameraPitch),target.y+distance*Math.sin(cameraPitch),target.z+Math.cos(cameraYaw)*distance*Math.cos(cameraPitch));
+      camera.lookAt(target);renderer.render(scene,camera);requestAnimationFrame(animate)}requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

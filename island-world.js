@@ -44,6 +44,7 @@ export function createIslandWorld(scene, layout) {
   const colliders = [];
   const doors = [];
   const objectives = [];
+  const interactions = [];
   const addBox = (parent, geometry, mat, position, castShadow = true) => {
     const mesh = new THREE.Mesh(geometry, mat);
     mesh.position.set(...position);
@@ -85,6 +86,20 @@ export function createIslandWorld(scene, layout) {
   addRoad(-21, 0, 7, 76, false);
   addRoad(21, 0, 7, 76, false);
 
+  function addUrbanDetails() {
+    const benchMaterial = material(0x8b633f);
+    const benchMetal = material(0x59636b);
+    for (const [x, z, angle] of [[-15,-21,0],[15,-21,0],[-15,21,Math.PI],[15,21,Math.PI],[-21,-14,Math.PI/2],[21,14,-Math.PI/2]]) {
+      const bench = new THREE.Group();
+      bench.position.set(x,0,z); bench.rotation.y=angle; scene.add(bench);
+      addBox(bench,new THREE.BoxGeometry(2.2,.12,.45),benchMaterial,[0,.55,.15]);
+      addBox(bench,new THREE.BoxGeometry(2.2,.65,.12),benchMaterial,[0,.95,.32]);
+      addBox(bench,new THREE.BoxGeometry(.12,.55,.12),benchMetal,[-.85,.28,.15]);
+      addBox(bench,new THREE.BoxGeometry(.12,.55,.12),benchMetal,[.85,.28,.15]);
+    }
+  }
+  addUrbanDetails();
+
   function addCollider(x, z, width, depth, extra = {}) {
     colliders.push({ x, z, halfX: width / 2, halfZ: depth / 2, ...extra });
   }
@@ -96,7 +111,14 @@ export function createIslandWorld(scene, layout) {
     const wall = material(colors[0]);
     const trim = material(colors[1]);
     const roofMaterial = material(colors[2]);
-    addBox(group, new THREE.BoxGeometry(width, height, depth), wall, [0, height / 2, 0]);
+    const doorWidth = Math.max(1.25, 1.35);
+    const frontZ = depth / 2;
+    addBox(group, new THREE.BoxGeometry((width - doorWidth) / 2, height, 0.24), wall, [-(doorWidth + (width - doorWidth) / 2) / 2, height / 2, frontZ]);
+    addBox(group, new THREE.BoxGeometry((width - doorWidth) / 2, height, 0.24), wall, [(doorWidth + (width - doorWidth) / 2) / 2, height / 2, frontZ]);
+    addBox(group, new THREE.BoxGeometry(doorWidth, height - 2.15, 0.24), wall, [0, height - (height - 2.15) / 2, frontZ]);
+    addBox(group, new THREE.BoxGeometry(0.24, height, depth), wall, [-width / 2, height / 2, 0]);
+    addBox(group, new THREE.BoxGeometry(0.24, height, depth), wall, [width / 2, height / 2, 0]);
+    addBox(group, new THREE.BoxGeometry(width, height, 0.24), wall, [0, height / 2, -depth / 2]);
     addBox(group, new THREE.BoxGeometry(width + 0.4, 0.22, depth + 0.4), trim, [0, height + 0.06, 0]);
     if (roof === 'gable') {
       const roofMesh = addBox(group, new THREE.ConeGeometry(width * 0.77, 2.4, 4), roofMaterial, [0, height + 1.24, 0]);
@@ -114,6 +136,7 @@ export function createIslandWorld(scene, layout) {
     for (let row = 0; row < windowRows; row += 1) {
       for (let index = 0; index < windows; index += 1) {
         const windowX = (index - (windows - 1) / 2) * (width / (windows + 0.7));
+        if (Math.abs(windowX) < doorWidth + 0.2) continue;
         const windowY = 1.25 + row * 1.65;
         addBox(group, new THREE.BoxGeometry(1.05, 0.92, 0.12), trim, [windowX, windowY, depth / 2 + 0.08], false);
         addBox(group, new THREE.BoxGeometry(0.82, 0.68, 0.04), windowMaterial, [windowX, windowY, depth / 2 + 0.16], false);
@@ -129,11 +152,11 @@ export function createIslandWorld(scene, layout) {
     sign.position.set(0, height - 0.75, depth / 2 + 0.18);
     group.add(sign);
     const doorPivot = new THREE.Group();
-    doorPivot.position.set(-0.5, 0, depth / 2 + 0.12);
+    doorPivot.position.set(-doorWidth / 2, 0, frontZ + 0.16);
     group.add(doorPivot);
-    const door = addBox(doorPivot, new THREE.BoxGeometry(0.94, 2.1, 0.18), material(shop ? 0x596a76 : 0x795b43), [0.47, 1.05, 0]);
-    addBox(doorPivot, new THREE.SphereGeometry(0.06, 10, 8), material(0xe4c36e), [0.82, 1.04, 0.12], false);
-    const doorCollider = { x: x, z: z + depth / 2 + 0.3, halfX: 0.55, halfZ: 0.22, door: true, open: false };
+    const door = addBox(doorPivot, new THREE.BoxGeometry(doorWidth, 2.15, 0.18), material(shop ? 0x596a76 : 0x795b43), [doorWidth / 2, 1.075, 0]);
+    addBox(doorPivot, new THREE.SphereGeometry(0.07, 10, 8), material(0xe4c36e), [doorWidth * 0.82, 1.05, 0.13], false);
+    const doorCollider = { x: x, z: z + frontZ + 0.3, halfX: doorWidth / 2 + 0.12, halfZ: 0.22, door: true, open: false };
     colliders.push(doorCollider);
     doors.push({ x, z: z + depth / 2 + 1.2, pivot: doorPivot, collider: doorCollider, open: false, name });
 
@@ -163,6 +186,26 @@ export function createIslandWorld(scene, layout) {
     );
     label.position.set(0, height - 0.75, depth / 2 + 0.28);
     group.add(label);
+
+    if (!shop && width <= 9) {
+      const floor = addBox(group, new THREE.BoxGeometry(width - 0.5, 0.08, depth - 0.5), material(0xd7be97), [0, 0.05, 0], false);
+      floor.receiveShadow = true;
+      addBox(group, new THREE.BoxGeometry(0.12, 2.6, depth - 0.4), material(0xcabfae), [0, 1.3, 0]);
+      addBox(group, new THREE.BoxGeometry(2.8, 0.52, 1.15), material(0x6f96a0), [-1.7, 0.55, -1.15]);
+      addBox(group, new THREE.BoxGeometry(1.15, 0.52, 1.15), material(0x86aab0), [1.9, 0.55, -1.15]);
+      addBox(group, new THREE.BoxGeometry(2.6, 0.12, 1.05), material(0x8b6a50), [-1.4, 0.38, 1.25]);
+      addBox(group, new THREE.BoxGeometry(1.8, 1.25, 0.2), material(0x263a43), [-1.35, 1.15, 1.25]);
+      addBox(group, new THREE.BoxGeometry(1.55, 0.2, 1.95), material(0xd8c5a5), [1.7, 0.12, 1.45]);
+      addBox(group, new THREE.BoxGeometry(1.85, 0.72, 1.15), material(0xe5e0d5), [1.65, 0.75, -1.7]);
+      addBox(group, new THREE.CylinderGeometry(0.25, 0.25, 1.15, 16), material(0xc9c1a8), [2.9, 0.58, 0]);
+      addBox(group, new THREE.BoxGeometry(1.1, 0.08, 0.65), material(0x59636b), [2.9, 1.18, 0]);
+      addBox(group, new THREE.BoxGeometry(1.15, 0.7, 0.65), material(0x91b1bd), [2.9, 0.35, 0]);
+      addBox(group, new THREE.CylinderGeometry(0.28, 0.28, 0.12, 16), material(0xf0e9d4), [-2.8, 1.75, 0]);
+      interactions.push({ x:x-1.7, z:z-1.15, radius:1.4, name:'Canapé', action:'Sit', result:'Tu es assis sur le canapé.' });
+      interactions.push({ x:x+1.65, z:z+1.45, radius:1.4, name:'Lit', action:'Rest', result:'Tu prends un moment de repos sur le lit.' });
+      interactions.push({ x:x+2.9, z:z, radius:1.1, name:'Cuisine', action:'Use', result:'La cuisine est allumée et prête à être utilisée.' });
+      interactions.push({ x:x-2.8, z:z, radius:1.1, name:'Luminaire', action:'Light', result:'L’éclairage change d’intensité.' });
+    }
     return { group, door };
   }
 
@@ -187,9 +230,14 @@ export function createIslandWorld(scene, layout) {
     });
   });
   addBuilding({ x: -7, z: -13, name: 'Hôtel de ville', width: 13, depth: 9, height: 8, colors: [0xd8d6ca, 0xf5efdc, 0x67778c] });
+  addBuilding({ x: -7, z: 38, name: 'Hôpital des Embruns', width: 14, depth: 10, height: 8.5, colors: [0xe8efea, 0xffffff, 0x78949c] });
+  addBuilding({ x: 40, z: 38, name: 'Commissariat', width: 12, depth: 9, height: 7, colors: [0x7890a6, 0xdce8ed, 0x4e5c70] });
+  addBuilding({ x: -40, z: 38, name: 'École du Littoral', width: 14, depth: 10, height: 7.5, colors: [0xe1ba82, 0xffe1b2, 0x777c6b] });
   addBuilding({ x: 8, z: 13, name: 'Marché des Embruns', width: 12, depth: 8, height: 5, colors: [0xe4bd85, 0xf4d9a8, 0x9b665b], shop: true });
   addBuilding({ x: 40, z: 4, name: 'Café du Vieux Port', width: 10, depth: 8, height: 5, colors: [0xf0cf9a, 0xffeac3, 0x557c7b], roof: 'gable', shop: true });
   addBuilding({ x: -41, z: 4, name: 'Atelier des Marées', width: 10, depth: 8, height: 5, colors: [0xcbd6d1, 0xe8ece1, 0x6f5871], shop: true });
+  addBuilding({ x: 40, z: -30, name: 'Salon Élégance', width: 9, depth: 7, height: 5.2, colors: [0xe2b9cf, 0xffe8f2, 0x7d6b83], shop: true });
+  addBuilding({ x: -40, z: -30, name: 'Supérette des Pins', width: 11, depth: 8, height: 5.8, colors: [0x91b8a4, 0xd7eadf, 0x6b7770], shop: true });
 
   const plaza = new THREE.Mesh(new THREE.CircleGeometry(8, 40), material(0xc9c5b7));
   plaza.rotation.x = -Math.PI / 2;
@@ -252,6 +300,26 @@ export function createIslandWorld(scene, layout) {
     hill.rotation.y = angle;
   }
 
+  for (let index = 0; index < 12; index += 1) {
+    const angle = -0.95 + index * 0.075;
+    const radius = 69;
+    const umbrella = new THREE.Group();
+    umbrella.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+    umbrella.rotation.y = angle;
+    scene.add(umbrella);
+    addBox(umbrella,new THREE.CylinderGeometry(.045,.065,2.4,8),material(0xe8e1cf),[0,1.2,0]);
+    addBox(umbrella,new THREE.ConeGeometry(1.35,.45,12),material(index%2?0xe77d73:0xf2b36d),[0,2.55,0]);
+  }
+
+  const leisurePool = new THREE.Mesh(
+    new THREE.CylinderGeometry(5.2,5.2,.32,40),
+    new THREE.MeshStandardMaterial({color:0x59b6c8,roughness:.22,metalness:.12}),
+  );
+  leisurePool.position.set(55,0.12,-40);
+  leisurePool.receiveShadow=true;
+  scene.add(leisurePool);
+  addCollider(55,-40,5.8,5.8);
+
   for (const objective of layout.objectives) {
     const marker = new THREE.Group();
     marker.position.set(objective.x, 0.02, objective.z);
@@ -276,6 +344,13 @@ export function createIslandWorld(scene, layout) {
     colliders,
     doors,
     objectives,
+    interactions,
+    nearbyInteraction(position) {
+      return interactions
+        .map((interaction) => ({ interaction, distance: Math.hypot(position.x-interaction.x,position.z-interaction.z) }))
+        .filter((entry)=>entry.distance<=entry.interaction.radius)
+        .sort((a,b)=>a.distance-b.distance)[0]?.interaction || null;
+    },
     toggleNearestDoor(position) {
       const nearest = doors
         .map((door) => ({ door, distance: Math.hypot(position.x - door.x, position.z - door.z) }))

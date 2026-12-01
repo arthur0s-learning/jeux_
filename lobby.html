@@ -186,7 +186,10 @@
       </nav>
       <div class="side-divider"></div>
       <p class="side-label">Mon compte</p>
-      <nav class="side-nav"><button class="nav-button" id="sidebarProfile" type="button"><span class="nav-icon" aria-hidden="true">◉</span><span>Mon personnage</span></button></nav>
+      <nav class="side-nav">
+        <button class="nav-button" id="sidebarProfile" type="button"><span class="nav-icon" aria-hidden="true">◉</span><span>Mon personnage</span></button>
+        <button class="nav-button" id="customizationNav" type="button"><span class="nav-icon" aria-hidden="true">✦</span><span>Personnalisation</span></button>
+      </nav>
       <section class="profile-card" aria-label="Mon personnage">
         <div class="profile-preview">
           <div class="profile-preview-frame">
@@ -443,6 +446,7 @@
       profileDialog.showModal();
     }
     document.querySelector('#sidebarProfile').addEventListener('click', openCharacterCustomizer);
+    document.querySelector('#customizationNav').addEventListener('click', openCharacterCustomizer);
     document.querySelectorAll('[data-open-customizer]').forEach((button) => button.addEventListener('click', openCharacterCustomizer));
     document.querySelector('#closeProfileDialog').addEventListener('click', () => profileDialog.close());
     profileDialog.addEventListener('click', (event) => {

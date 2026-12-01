@@ -22,6 +22,12 @@
 			.game-interact { align-self: flex-start; border-color: #dac77b88; background: #2f2c20db; color: #ffedb0; cursor: pointer; }
 			.game-status { position: fixed; z-index: 4; bottom: 20px; left: 50%; max-width: min(460px,calc(100vw - 28px)); padding: 11px 15px; border: 1px solid #ffffff27; border-radius: 12px; background: #101725d9; color: #f3f5fa; font: 11px/1.5 Inter, ui-sans-serif, system-ui, sans-serif; text-align: center; transform: translateX(-50%); backdrop-filter: blur(12px); }
 			.game-status:empty { display: none; }
+			.island-panel { position: fixed; z-index: 5; right: 16px; bottom: 16px; width: min(360px, calc(100vw - 32px)); max-height: 70vh; overflow:auto; padding:16px; border:1px solid #ffffff45; border-radius:16px; background:#101725e8; color:#f4f6fb; font:12px/1.45 Inter,ui-sans-serif,system-ui,sans-serif; backdrop-filter:blur(14px); }
+			.island-panel[hidden] { display:none; }
+			.island-panel h2 { margin:0 0 10px; font-size:16px; }
+			.house-card { display:grid; gap:5px; padding:10px; margin-top:8px; border:1px solid #ffffff24; border-radius:11px; }
+			.house-card button,.island-panel-close { border:0; border-radius:8px; padding:8px 10px; background:#dac77b; color:#252311; font-weight:800; cursor:pointer; }
+			.island-panel-close { float:right; padding:6px 9px; }
 			body.island-mode .customize-toggle,body.island-mode .customizer { display: none !important; }
 			body.avatar-mode { background: transparent; }
 			body.avatar-mode .customize-toggle,
@@ -116,6 +122,11 @@
 			<button class="game-interact" id="interactButton" type="button">Interagir · E</button>
 		</nav>
 		<p class="game-status" id="gameStatus" role="status" aria-live="polite"></p>
+		<section class="island-panel" id="islandPanel" aria-label="Immobilier" hidden>
+			<button class="island-panel-close" id="islandPanelClose" type="button" aria-label="Fermer">×</button>
+			<h2>Maisons disponibles</h2>
+			<div id="houseList"></div>
+		</section>
 		<button class="customize-toggle" id="customizeToggle" type="button" aria-expanded="false" aria-controls="customizer">
 			<span class="customize-icon" aria-hidden="true">✦</span> Personnaliser
 		</button>
@@ -209,12 +220,56 @@
 			const requestedObjectives = new Set();
 			let participationRewardRequested = false;
 			const gameStatus = document.querySelector('#gameStatus');
+			const islandPanel = document.querySelector('#islandPanel');
+			const houseList = document.querySelector('#houseList');
 			let gameStatusTimer;
 			function showGameStatus(text) {
 				gameStatus.textContent = text;
 				clearTimeout(gameStatusTimer);
 				if (text) gameStatusTimer = setTimeout(() => { gameStatus.textContent = ''; }, 4500);
 			}
+			async function openHouseCatalog() {
+				try {
+					const result = await fetch('/api/island/houses', { credentials: 'same-origin' }).then((response) => {
+						if (!response.ok) throw new Error('Catalogue immobilier indisponible.');
+						return response.json();
+					});
+					houseList.replaceChildren();
+					for (const house of result.houses) {
+						const owned = result.owned.includes(house.id);
+						const card = document.createElement('article');
+						card.className = 'house-card';
+						card.innerHTML = `<strong>${house.name}</strong><span>${house.description}</span><span>${house.bedrooms} chambres · ${house.price} pièces</span>`;
+						const button = document.createElement('button');
+						button.type = 'button';
+						button.textContent = owned ? 'Déjà possédée' : 'Acheter';
+						button.disabled = owned;
+						button.addEventListener('click', async () => {
+							button.disabled = true;
+							const response = await fetch('/api/island/houses/purchase', {
+								method: 'POST',
+								headers: { 'Content-Type': 'application/json' },
+								credentials: 'same-origin',
+								body: JSON.stringify({ houseId: house.id }),
+							});
+							const purchase = await response.json();
+							if (!response.ok) {
+								showGameStatus(purchase.error);
+								button.disabled = false;
+								return;
+							}
+							showGameStatus(`${purchase.house.name} est maintenant à toi.`);
+							openHouseCatalog();
+						});
+						card.append(button);
+						houseList.append(card);
+					}
+					islandPanel.hidden = false;
+				} catch (error) {
+					showGameStatus(error.message);
+				}
+			}
+			document.querySelector('#islandPanelClose').addEventListener('click', () => { islandPanel.hidden = true; });
 			if (avatarMode) document.body.classList.add('avatar-mode');
 			if (islandMode) document.body.classList.add('island-mode');
 
@@ -400,7 +455,8 @@
 			}
 
 			const character = new THREE.Group();
-			character.scale.setScalar(1);
+			// Référence humaine commune : 1 unité = 1 mètre. La silhouette mesure environ 1,85 m.
+			character.scale.setScalar(0.5);
 			scene.add(character);
 
 			function createRemotePlayer(player) {
@@ -411,6 +467,7 @@
 				);
 				body.position.y = 1.25;
 				group.add(body);
+				group.scale.setScalar(0.5);
 				const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 18, 14), new THREE.MeshStandardMaterial({ color: 0xc98f70 }));
 				head.position.y = 2.2;
 				group.add(head);
@@ -729,7 +786,7 @@
 				orthographicCamera.updateProjectionMatrix();
 			}
 			function updateFirstPersonCamera() {
-				character.localToWorld(firstPersonPosition.set(0, 3.15, 0));
+				character.localToWorld(firstPersonPosition.set(0, 1.62, 0));
 				firstPersonDirection.set(
 					Math.sin(fpsLook.yaw) * Math.cos(fpsLook.pitch),
 					Math.sin(fpsLook.pitch),
@@ -852,10 +909,18 @@
 				const shoeColors = shoePalettes[document.querySelector('#shoeColorSelect').value];
 				shoe.color.set(shoeColors[0]);
 				shoeSole.color.set(shoeColors[1]);
+				headAccessory.visible = serverAvatar.headAccessory === 'mint-cap' || serverAvatar.headAccessory === 'sun-hat';
+				capDome.visible = serverAvatar.headAccessory === 'mint-cap';
+				capBrim.visible = serverAvatar.headAccessory === 'mint-cap';
+				sunHatCrown.visible = serverAvatar.headAccessory === 'sun-hat';
+				sunHatBrim.visible = serverAvatar.headAccessory === 'sun-hat';
+				eyewear.visible = serverAvatar.eyewear === 'round-glasses' || serverAvatar.eyewear === 'sun-glasses';
+				eyewearMaterial.color.setHex(serverAvatar.eyewear === 'sun-glasses' ? 0x535b7b : 0x3c3b4e);
 				try {
 					const selectedStyles = [...customizer.querySelectorAll('select')]
 						.map((select) => [select.id, select.value]);
 					const avatar = Object.fromEntries(selectedStyles);
+					serverAvatar = { ...serverAvatar, ...avatar };
 					localStorage.setItem('characterCustomization', JSON.stringify(avatar));
 					fetch('/api/profile/avatar', {
 						method: 'POST',
@@ -877,6 +942,12 @@
 				setCustomizerOpen(false);
 				customizeToggle.focus();
 			});
+			document.querySelector('#interactButton')?.addEventListener('click', () => {
+				if (!islandWorld) return;
+				const doorMessage = islandWorld.toggleNearestDoor(character.position);
+				if (doorMessage) showGameStatus(doorMessage);
+				else openHouseCatalog();
+			});
 			customizer.querySelectorAll('select').forEach((select) => {
 				select.addEventListener('change', applyCustomization);
 			});
@@ -891,6 +962,18 @@
 			} catch {
 				// Utilise les choix par défaut si les données enregistrées sont invalides ou indisponibles.
 			}
+			fetch('/api/profile/me', { credentials: 'same-origin', cache: 'no-store' })
+				.then((response) => response.ok ? response.json() : null)
+				.then((profile) => {
+					if (!profile?.user?.avatar) return;
+					serverAvatar = profile.user.avatar;
+					customizer.querySelectorAll('select').forEach((select) => {
+						const savedValue = serverAvatar[select.id];
+						if ([...select.options].some((option) => option.value === savedValue)) select.value = savedValue;
+					});
+					applyCustomization();
+				})
+				.catch(() => {});
 			applyCustomization();
 			if (pageParams.get('customize') === '1') {
 				customizer.classList.add('avatar-editor-visible');
@@ -928,8 +1011,18 @@
 				if (movementDirection.lengthSq() > 1) movementDirection.normalize();
 
 				const speed = (pressedMovementKeys.has('shift') ? 5.2 : 2.8) * deltaTime;
-				character.position.x += movementDirection.x * speed;
-				character.position.z += movementDirection.z * speed;
+				const nextX = character.position.x + movementDirection.x * speed;
+				const nextZ = character.position.z + movementDirection.z * speed;
+				if (islandWorld) {
+					if (Math.hypot(nextX, nextZ) > islandLayout.playableRadius - 1.2) return false;
+					const hit = islandWorld.colliders.some((collider) =>
+						Math.abs(nextX - collider.x) < collider.halfX + 0.32
+						&& Math.abs(nextZ - collider.z) < collider.halfZ + 0.32
+						&& !(collider.door && collider.open));
+					if (hit) return false;
+				}
+				character.position.x = nextX;
+				character.position.z = nextZ;
 				character.rotation.y = Math.atan2(movementDirection.x, movementDirection.z);
 				return true;
 			}
@@ -965,15 +1058,20 @@
 			canvas.addEventListener('wheel', (event) => {
 				event.preventDefault();
 				if (activeCameraMode === 'isometric' || activeCameraMode === 'topDown') {
-					orthographicZoom = THREE.MathUtils.clamp(orthographicZoom * Math.exp(-event.deltaY * 0.0008), 0.7, 1.8);
+					orthographicZoom = THREE.MathUtils.clamp(orthographicZoom * Math.exp(-event.deltaY * 0.0012), 0.25, 3.6);
 					orthographicCamera.zoom = orthographicZoom;
 					orthographicCamera.updateProjectionMatrix();
 				} else if (activeCameraMode === 'firstPerson') {
-					perspectiveCamera.fov = THREE.MathUtils.clamp(perspectiveCamera.fov + event.deltaY * 0.025, 24, 55);
+					perspectiveCamera.fov = THREE.MathUtils.clamp(perspectiveCamera.fov + event.deltaY * 0.025, 20, 75);
 					perspectiveCamera.updateProjectionMatrix();
+					if (event.deltaY > 0) {
+						orbit.radius = 8;
+						setCameraMode('thirdPerson');
+					}
 				} else {
-					orbit.radius = THREE.MathUtils.clamp(orbit.radius * Math.exp(event.deltaY * 0.0008), 8, 14);
+					orbit.radius = THREE.MathUtils.clamp(orbit.radius * Math.exp(event.deltaY * 0.0011), 0.55, 64);
 					updateOrbitCamera();
+					if (orbit.radius <= 1.05) setCameraMode('firstPerson');
 				}
 			}, { passive: false });
 			addEventListener('resize', () => {
@@ -987,6 +1085,33 @@
 				if (movementKeyNames.has(key)) {
 					pressedMovementKeys.add(key);
 					event.preventDefault();
+				}
+				if (islandMode && key === 'e' && !event.repeat) {
+					event.preventDefault();
+					const nearbyInteraction = islandWorld?.nearbyInteraction(character.position);
+					if (nearbyInteraction) {
+						showGameStatus(nearbyInteraction.result);
+						return;
+					}
+					const nearestObjective = islandWorld?.nearbyObjective(character.position);
+					if (nearestObjective) {
+						if (!requestedObjectives.has(nearestObjective.id)) {
+							requestedObjectives.add(nearestObjective.id);
+							fetch('/api/rewards/objective', {
+								method: 'POST',
+								headers: { 'Content-Type': 'application/json' },
+								credentials: 'same-origin',
+								body: JSON.stringify({ objectiveId: nearestObjective.id }),
+							}).then(async (response) => {
+								const result = await response.json();
+								showGameStatus(response.ok ? `${result.objective} découvert · +${result.reward} pièces.` : result.error);
+							}).catch(() => showGameStatus('Impossible de valider cette découverte.'));
+						}
+					} else {
+						const doorMessage = islandWorld?.toggleNearestDoor(character.position);
+						if (doorMessage) showGameStatus(doorMessage);
+						else openHouseCatalog();
+					}
 				}
 				if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
 					pressedMovementKeys.add('shift');

@@ -409,7 +409,10 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ gameId: selectedGame.id }),
         });
-        window.location.href = `/character.html?game=${encodeURIComponent(selectedGame.id)}&room=${encodeURIComponent(roomId)}`;
+        const gamePage = selectedGame.id === 'color-block'
+          ? '/color-block.html'
+          : '/character.html';
+        window.location.href = `${gamePage}?game=${encodeURIComponent(selectedGame.id)}&room=${encodeURIComponent(roomId)}`;
       } catch (error) {
         showToast(error.message);
         button.disabled = false;

@@ -4,5 +4,11 @@
     { "id": "town-square", "name": "Place des Embruns", "x": 0, "z": 0, "radius": 9, "reward": 35 },
     { "id": "harbor", "name": "Vieux port", "x": 42, "z": 5, "radius": 9, "reward": 45 },
     { "id": "forest-lookout", "name": "Belvédère des Pins", "x": -38, "z": -38, "radius": 9, "reward": 55 }
+  ],
+  "houses": [
+    { "id": "house-ocean", "name": "Villa Océane", "price": 350, "x": -29, "z": -29, "bedrooms": 2, "description": "Une maison lumineuse près du jardin." },
+    { "id": "house-pines", "name": "Maison des Pins", "price": 500, "x": -10, "z": -29, "bedrooms": 3, "description": "Une demeure familiale avec accès au parc." },
+    { "id": "house-coral", "name": "Petit Chalet Corail", "price": 275, "x": 10, "z": -29, "bedrooms": 2, "description": "Un chalet chaleureux au cœur du quartier résidentiel." },
+    { "id": "house-sun", "name": "Villa du Soleil", "price": 650, "x": 29, "z": -29, "bedrooms": 4, "description": "Une grande villa moderne près du centre-ville." }
   ]
 }

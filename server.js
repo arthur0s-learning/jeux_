@@ -59,6 +59,7 @@ const files = {
   '/profile.html': { path: path.join(__dirname, 'profile.html'), type: 'text/html; charset=utf-8' },
   '/admin.html': { path: path.join(__dirname, 'admin.html'), type: 'text/html; charset=utf-8' },
   '/character.html': { path: path.join(__dirname, 'index.html'), type: 'text/html; charset=utf-8' },
+  '/color-block.html': { path: path.join(__dirname, 'color-block.html'), type: 'text/html; charset=utf-8' },
   '/island-world.js': { path: path.join(__dirname, 'island-world.js'), type: 'text/javascript; charset=utf-8' },
   '/island-layout.json': { path: path.join(__dirname, 'island-layout.json'), type: 'application/json; charset=utf-8' },
   '/qrcode.js': { path: path.join(__dirname, 'node_modules/qrcode/build/qrcode.min.js'), type: 'text/javascript; charset=utf-8' },
@@ -96,6 +97,8 @@ function sanitizeAvatar(value) {
   for (const [key, options] of Object.entries(avatarOptions)) {
     if (options.includes(value[key])) avatar[key] = value[key];
   }
+  if (['mint-cap', 'sun-hat'].includes(value.headAccessory)) avatar.headAccessory = value.headAccessory;
+  if (['round-glasses', 'sun-glasses'].includes(value.eyewear)) avatar.eyewear = value.eyewear;
   return avatar;
 }
 
@@ -208,6 +211,10 @@ async function initializeUsers() {
     user.recentGames = Array.isArray(user.recentGames)
       ? user.recentGames.filter((gameId) => typeof gameId === 'string').slice(0, 20)
       : [];
+    user.houses = Array.isArray(user.houses)
+      ? [...new Set(user.houses.filter((houseId) => islandLayout.houses?.some((house) => house.id === houseId)))]
+      : [];
+    user.colorBlockBest = Number.isSafeInteger(user.colorBlockBest) && user.colorBlockBest >= 0 ? user.colorBlockBest : 0;
   }
 
   games = await readJsonFile(gamesFile, []);
@@ -227,6 +234,20 @@ async function initializeUsers() {
       emoji: '🏝️',
       published: true,
       colors: ['#52a9a0', '#3e5a89'],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    await writeJsonFile(gamesFile, games);
+  }
+  if (!games.some((game) => game.id === 'color-block')) {
+    games.push({
+      id: 'color-block',
+      name: 'Color Block',
+      description: 'Survis sur une plateforme vivante et rejoins la bonne couleur avant la fin du chrono.',
+      category: 'Action',
+      emoji: '🎨',
+      published: true,
+      colors: ['#ff5e7e', '#6a63da'],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
@@ -491,7 +512,9 @@ async function handlePlatformApi(request, response, pathname) {
       groups: user.groups,
       favorites: user.favorites,
       recentGames: user.recentGames || [],
+      houses: islandLayout.houses.filter((house) => (user.houses || []).includes(house.id)),
       dailyRewardClaimed: user.rewardClaims.daily === new Date().toISOString().slice(0, 10),
+      colorBlockBest: user.colorBlockBest || 0,
       stats: statsByUser[user.id] || { playTimeSeconds: 0, gameStats: {}, achievements: [] },
     });
     return true;
@@ -518,6 +541,67 @@ async function handlePlatformApi(request, response, pathname) {
     user.profileSettings.showCoins = body.showCoins;
     await saveUsers();
     sendJson(response, 200, { showCoins: user.profileSettings.showCoins });
+    return true;
+  }
+
+  if (method === 'GET' && pathname === '/api/island/houses') {
+    const user = requireUser(request, response);
+    if (!user) return true;
+    sendJson(response, 200, {
+      houses: islandLayout.houses,
+      owned: Array.isArray(user.houses) ? user.houses : [],
+      coins: user.coins,
+    });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/island/houses/purchase') {
+    const user = requireUser(request, response);
+    if (!user) return true;
+    const body = await readJsonBody(request);
+    const house = islandLayout.houses.find((entry) => entry.id === String(body.houseId || ''));
+    if (!house) { sendJson(response, 404, { error: 'Maison introuvable.' }); return true; }
+    user.houses = Array.isArray(user.houses) ? user.houses : [];
+    if (user.houses.includes(house.id)) { sendJson(response, 409, { error: 'Cette maison t’appartient déjà.' }); return true; }
+    if (user.coins < house.price) { sendJson(response, 409, { error: 'Tu n’as pas assez de pièces.' }); return true; }
+    user.coins -= house.price;
+    user.houses.push(house.id);
+    try { await saveUsers(); }
+    catch (error) { user.coins += house.price; user.houses = user.houses.filter((id) => id !== house.id); throw error; }
+    sendJson(response, 200, { coins: user.coins, owned: user.houses, house });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/color-block/finish') {
+    const user = requireUser(request, response);
+    if (!user) return true;
+    const session = activeGameSessions.get(`${user.id}:color-block`);
+    if (!session) { sendJson(response, 403, { error: 'La partie doit être démarrée depuis la plateforme.' }); return true; }
+    const body = await readJsonBody(request);
+    const matchId = String(body.matchId || '');
+    const rounds = Math.floor(Number(body.rounds) || 0);
+    const survivedSeconds = Math.floor(Number(body.survivedSeconds) || 0);
+    const room = multiplayerRooms.get(session.roomId);
+    if (!matchId || room?.colorBlock?.matchId !== matchId) {
+      sendJson(response, 403, { error: 'Cette partie Color Block n’est pas valide.' }); return true;
+    }
+    if (!Number.isFinite(rounds) || !Number.isFinite(survivedSeconds) || rounds < 0 || rounds > 100 || survivedSeconds < 0 || survivedSeconds > 3600) {
+      sendJson(response, 400, { error: 'Statistiques invalides.' }); return true;
+    }
+    if (Number.isSafeInteger(user.colorBlockBest) && rounds > user.colorBlockBest) user.colorBlockBest = rounds;
+    else if (!Number.isSafeInteger(user.colorBlockBest)) user.colorBlockBest = rounds;
+    const rewardKey = `color-block-match:${matchId}`;
+    user.rewardClaims.objectives = user.rewardClaims.objectives || {};
+    if (user.rewardClaims.objectives[rewardKey]) {
+      sendJson(response, 409, { error: 'Cette performance a déjà été récompensée.', coins: user.coins, best: user.colorBlockBest });
+      return true;
+    }
+    const reward = Math.min(50, 5 + rounds * 2);
+    user.rewardClaims.objectives[rewardKey] = true;
+    user.coins += reward;
+    try { await saveUsers(); }
+    catch (error) { delete user.rewardClaims.objectives[rewardKey]; user.coins -= reward; throw error; }
+    sendJson(response, 200, { coins: user.coins, reward, best: user.colorBlockBest, rounds, survivedSeconds });
     return true;
   }
 
@@ -953,7 +1037,7 @@ async function handlePlatformApi(request, response, pathname) {
   return false;
 }
 
-const privatePages = new Set(['/lobby.html', '/home.html', '/shop.html', '/character.html', '/admin.html']);
+const privatePages = new Set(['/lobby.html', '/home.html', '/shop.html', '/character.html', '/color-block.html', '/admin.html']);
 
 const server = http.createServer(async (request, response) => {
   try {
@@ -1102,6 +1186,23 @@ initializeUsers().then(() => {
           avatar: account ? getEffectiveAvatar(account) : {},
           updatedAt: now,
         });
+        if (ws.gameId === 'color-block') {
+          room.colorBlock = room.colorBlock || {
+            matchId: crypto.randomUUID(),
+            phase: 'waiting',
+            round: 0,
+            seed: crypto.randomInt(0, 2147483647),
+            eliminated: new Set(),
+            roundsWon: new Map(),
+          };
+          ws.send(JSON.stringify({ type: 'matchState', match: {
+            matchId: room.colorBlock.matchId,
+            phase: room.colorBlock.phase,
+            round: room.colorBlock.round,
+            seed: room.colorBlock.seed,
+            players: [...room.states.keys()],
+          } }));
+        }
         activeGameSessions.set(`${ws.userId}:${gameId}`, { roomId, startedAt: now, socket: ws });
         playerPositions.set(`${ws.userId}:${gameId}`, { x: 0, z: 0, roomId, updatedAt: now });
         onlineUsers.set(ws.userId, now);
@@ -1136,6 +1237,30 @@ initializeUsers().then(() => {
         playerPositions.set(`${ws.userId}:${ws.gameId}`, { x, z, roomId: ws.roomId, updatedAt: now });
         onlineUsers.set(ws.userId, now);
         broadcastRoom(ws.roomId, { type: 'playerState', player }, ws);
+      }
+      if (message.type === 'startRound' && ws.roomId && ws.gameId === 'color-block') {
+        const room = multiplayerRooms.get(ws.roomId);
+        if (!room?.colorBlock) return;
+        const match = room.colorBlock;
+        match.phase = 'playing';
+        match.round = Math.max(1, Number(message.round) || 1);
+        const colors = ['ROUGE', 'BLEU', 'JAUNE', 'VERT', 'VIOLET', 'ORANGE', 'ROSE', 'CYAN'];
+        const target = colors[Math.abs(match.seed + match.round * 7) % colors.length];
+        const duration = match.round < 2 ? 10 : match.round < 4 ? 8 : match.round < 7 ? 6 : match.round < 10 ? 5 : 3;
+        broadcastRoom(ws.roomId, { type: 'roundState', matchId: match.matchId, round: match.round, target, duration, seed: match.seed });
+      }
+      if (message.type === 'eliminated' && ws.roomId && ws.gameId === 'color-block') {
+        const room = multiplayerRooms.get(ws.roomId);
+        if (!room?.colorBlock) return;
+        room.colorBlock.eliminated.add(ws.userId);
+        broadcastRoom(ws.roomId, { type: 'playerEliminated', userId: ws.userId, username: ws.username });
+        const alive = [...room.states.keys()].filter((userId) => !room.colorBlock.eliminated.has(userId));
+        if (alive.length === 1) {
+          room.colorBlock.phase = 'finished';
+          const winnerId = alive[0];
+          const winner = room.states.get(winnerId);
+          broadcastRoom(ws.roomId, { type: 'matchFinished', winner: winner ? { userId: winner.userId, username: winner.username } : null, players: [...room.states.values()] });
+        }
       }
       if (message.type === 'leave' && ws.roomId) {
         const roomId = ws.roomId;
