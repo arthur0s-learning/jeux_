@@ -69,9 +69,20 @@ Le serveur charge `.env` au démarrage. Il crée le compte défini par `DEV_*` s
 
 Les données des comptes sont conservées localement dans `data/users.json`, créé automatiquement et ignoré par Git. Pour transférer les comptes créés vers une autre machine, arrête le serveur puis copie ce fichier de manière sécurisée. Transfère aussi `.env` de manière sécurisée si tu veux retrouver le compte de développement. Ne place ni l’un ni l’autre dans un dépôt public.
 
+## Rôles et administration
+
+- Les nouveaux comptes reçoivent le rôle **Joueur**. Les rôles possibles sont Joueur, Modérateur et Administrateur.
+- Le compte associé à `DEV_EMAIL` est le compte administrateur principal. Son identifiant stable est conservé dans `data/users.json` ; le serveur retrouve le compte existant par son adresse configurée au lieu d’en créer un autre.
+- Seul l’administrateur principal peut nommer un autre administrateur. Les administrateurs peuvent attribuer les rôles Joueur et Modérateur. Le compte principal ne peut pas être rétrogradé et le serveur protège le dernier administrateur.
+- Le panneau **Administration** permet de consulter les comptes, rechercher par pseudo, gérer les rôles et consulter l’historique des changements et sanctions. Les contrôles sont vérifiés côté serveur.
+- Un administrateur peut bannir un compte Joueur ou Modérateur pendant 1 heure, 24 heures, 7 jours, 30 jours ou définitivement, avec un motif facultatif. Le bannissement s’applique à toute la plateforme, est enregistré dans `data/users.json`, invalide les sessions et ferme les connexions de jeu. Il est possible de le lever depuis la fiche du compte. Les comptes administrateurs, y compris le principal, ne peuvent pas être bannis.
+- Dans **Island Life** et **Color Block**, un administrateur présent dans la même partie peut se sélectionner lui-même ou sélectionner un autre joueur pour activer/désactiver le vol, l’invisibilité, l’immobilisation ou la vitesse accrue. Il peut aussi se téléporter vers un autre joueur. En vol, Espace monte et Ctrl descend. Le serveur vérifie le rôle, la cible et les déplacements.
+- Les modérateurs n’ont pas accès aux sanctions ni aux commandes en jeu.
+
 ## Autres pages utiles
 
 - La lobby est servie à la racine : [http://localhost:3000/](http://localhost:3000/).
+- Chaque compte a un profil public à partager, avec sa biographie, ses amis confirmés et un QR code accessible depuis la lobby ou l’accueil.
 - L’aperçu 3D du personnage est accessible sur [http://localhost:3000/character.html](http://localhost:3000/character.html).
 - La personnalisation de l’avatar est accessible depuis le bouton de profil de la lobby.
 

@@ -4,6 +4,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { promisify } = require('node:util');
 const { WebSocketServer, WebSocket } = require('ws');
+const QRCode = require('qrcode');
 const { items, itemsById } = require('./shop-catalog');
 const islandLayout = require('./island-layout.json');
 
@@ -40,12 +41,24 @@ const statsFile = path.join(dataDirectory, 'stats.json');
 const groupsFile = path.join(dataDirectory, 'groups.json');
 const sessionCookieName = 'playground_session';
 const sessionLifetimeSeconds = 7 * 24 * 60 * 60;
+const profileBioMaxLength = 300;
+const accountRoles = new Set(['player', 'moderator', 'admin']);
+const banDurations = new Map([
+  ['1h', 60 * 60 * 1000],
+  ['24h', 24 * 60 * 60 * 1000],
+  ['7d', 7 * 24 * 60 * 60 * 1000],
+  ['30d', 30 * 24 * 60 * 60 * 1000],
+  ['permanent', null],
+]);
+const adminGamePowers = new Set(['fly', 'invisible', 'freeze', 'speed']);
 const sessions = new Map();
 const loginAttempts = new Map();
 const onlineUsers = new Map();
 const activeGameSessions = new Map();
 const playerPositions = new Map();
+const gameSockets = new Set();
 let users = [];
+let primaryAdminId = null;
 let games = [];
 let statsByUser = {};
 const multiplayerRooms = new Map();
@@ -60,9 +73,9 @@ const files = {
   '/admin.html': { path: path.join(__dirname, 'admin.html'), type: 'text/html; charset=utf-8' },
   '/character.html': { path: path.join(__dirname, 'index.html'), type: 'text/html; charset=utf-8' },
   '/color-block.html': { path: path.join(__dirname, 'color-block.html'), type: 'text/html; charset=utf-8' },
+  '/admin-game-tools.js': { path: path.join(__dirname, 'admin-game-tools.js'), type: 'text/javascript; charset=utf-8' },
   '/island-world.js': { path: path.join(__dirname, 'island-world.js'), type: 'text/javascript; charset=utf-8' },
   '/island-layout.json': { path: path.join(__dirname, 'island-layout.json'), type: 'application/json; charset=utf-8' },
-  '/qrcode.js': { path: path.join(__dirname, 'node_modules/qrcode/build/qrcode.min.js'), type: 'text/javascript; charset=utf-8' },
   '/three.module.js': {
     path: path.join(__dirname, 'node_modules/three/build/three.module.js'),
     type: 'text/javascript; charset=utf-8',
@@ -187,12 +200,21 @@ async function initializeUsers() {
   }
 
   for (const user of users) {
-    user.role = user.role === 'admin' ? 'admin' : 'player';
+    user.role = accountRoles.has(user.role) ? user.role : 'player';
+    user.isPrimaryAdmin = user.isPrimaryAdmin === true;
+    user.roleHistory = Array.isArray(user.roleHistory) ? user.roleHistory : [];
+    user.activeBan = user.activeBan && typeof user.activeBan === 'object' && !Array.isArray(user.activeBan)
+      ? user.activeBan
+      : null;
+    user.moderationHistory = Array.isArray(user.moderationHistory)
+      ? user.moderationHistory.filter((entry) => entry && typeof entry === 'object' && !Array.isArray(entry)).slice(-100)
+      : [];
     user.friends = Array.isArray(user.friends) ? user.friends : [];
     user.friendRequests = Array.isArray(user.friendRequests) ? user.friendRequests : [];
     user.sentFriendRequests = Array.isArray(user.sentFriendRequests) ? user.sentFriendRequests : [];
     user.groups = Array.isArray(user.groups) ? user.groups : [];
     user.favorites = Array.isArray(user.favorites) ? user.favorites : [];
+    user.bio = typeof user.bio === 'string' ? user.bio.trim().slice(0, profileBioMaxLength) : '';
     user.coins = Number.isSafeInteger(user.coins) && user.coins >= 0 ? user.coins : 500;
     user.inventory = Array.isArray(user.inventory) ? [...new Set(user.inventory.filter((itemId) => itemsById.has(itemId)))] : [];
     user.equipped = user.equipped && typeof user.equipped === 'object' && !Array.isArray(user.equipped) ? user.equipped : {};
@@ -261,13 +283,27 @@ async function initializeUsers() {
 
   const configuredEmail = normalizeEmail(process.env.DEV_EMAIL);
   const configuredPassword = process.env.DEV_PASSWORD;
+  const markedPrimaryAdmins = users.filter((user) => user.isPrimaryAdmin);
+  if (markedPrimaryAdmins.length > 1) throw new Error('Plusieurs comptes administrateurs principaux sont configurés.');
+  const markedPrimaryAdmin = markedPrimaryAdmins[0] || null;
+  const configuredUser = configuredEmail
+    ? users.find((user) => normalizeEmail(user.email) === configuredEmail) || null
+    : null;
+  if (markedPrimaryAdmin && configuredEmail && (!configuredUser || markedPrimaryAdmin.id !== configuredUser.id)) {
+    throw new Error('Le compte DEV_EMAIL ne correspond pas à l’administrateur principal enregistré.');
+  }
+  const existingUser = markedPrimaryAdmin || configuredUser;
+  if (existingUser) {
+    primaryAdminId = existingUser.id;
+    existingUser.isPrimaryAdmin = true;
+    existingUser.role = 'admin';
+  }
   if (!configuredEmail || !configuredPassword) {
     await saveUsers();
     return;
   }
 
   const configuredUsername = String(process.env.DEV_USERNAME || configuredEmail.split('@')[0]).trim();
-  const existingUser = users.find((user) => normalizeEmail(user.email) === configuredEmail);
   const credentials = await hashPassword(configuredPassword, existingUser?.salt);
   if (existingUser) {
     existingUser.role = 'admin';
@@ -286,6 +322,11 @@ async function initializeUsers() {
       groups: [],
       favorites: [],
       avatar: {},
+      bio: '',
+      isPrimaryAdmin: true,
+      roleHistory: [],
+      activeBan: null,
+      moderationHistory: [],
       coins: 500,
       inventory: [],
       equipped: {},
@@ -295,6 +336,7 @@ async function initializeUsers() {
       ...credentials,
       createdAt: new Date().toISOString(),
     });
+    primaryAdminId = users.at(-1).id;
   }
   await saveUsers();
 }
@@ -382,8 +424,22 @@ function getCurrentUser(request) {
     return null;
   }
   const user = users.find((entry) => entry.id === session.userId) || null;
+  if (user && isUserBanned(user)) return null;
   if (user) onlineUsers.set(user.id, Date.now());
   return user;
+}
+
+function isUserBanned(user) {
+  const ban = user?.activeBan;
+  if (!ban || typeof ban !== 'object') return false;
+  if (ban.until === null) return true;
+  const until = Date.parse(ban.until);
+  return Number.isFinite(until) && until > Date.now();
+}
+
+function banDescription(ban) {
+  if (ban.until === null) return 'Ce compte est banni définitivement.';
+  return `Ce compte est banni jusqu’au ${new Date(ban.until).toLocaleString('fr-FR')}.`;
 }
 
 async function handleAuth(request, response, pathname) {
@@ -426,11 +482,14 @@ async function handleAuth(request, response, pathname) {
     }
 
     const credentials = await hashPassword(password);
-    const adminEmails = String(process.env.ADMIN_EMAILS || '').split(',').map(normalizeEmail).filter(Boolean);
     const user = {
       id: crypto.randomUUID(), username, email,
-      role: adminEmails.includes(email) ? 'admin' : 'player',
-      friends: [], friendRequests: [], sentFriendRequests: [], groups: [], favorites: [], avatar: {},
+      role: 'player',
+      friends: [], friendRequests: [], sentFriendRequests: [], groups: [], favorites: [], avatar: {}, bio: '',
+      isPrimaryAdmin: false,
+      roleHistory: [],
+      activeBan: null,
+      moderationHistory: [],
       coins: 500,
       inventory: [],
       equipped: {},
@@ -456,6 +515,10 @@ async function handleAuth(request, response, pathname) {
     const valid = user && password.length <= 128 && await verifyPassword(password, user);
     if (!valid) {
       sendJson(response, 401, { error: 'Identifiants incorrects.' });
+      return true;
+    }
+    if (isUserBanned(user)) {
+      sendJson(response, 403, { error: banDescription(user.activeBan) });
       return true;
     }
     loginAttempts.delete(`login:${getClientAddress(request)}`);
@@ -485,12 +548,43 @@ function publicProfile(user) {
     role: user.role || 'player',
     avatar: getEffectiveAvatar(user),
     createdAt: user.createdAt,
-    friendsCount: Array.isArray(user.friends) ? user.friends.length : 0,
+    friendsCount: confirmedFriends(user).length,
     isOnline: onlineUser(user.id),
   };
 }
 
 function findUserById(id) { return users.find((user) => user.id === id) || null; }
+function confirmedFriends(user) {
+  return (Array.isArray(user.friends) ? user.friends : [])
+    .map(findUserById)
+    .filter((friend) => friend && friend.id !== user.id && friend.friends?.includes(user.id));
+}
+function adminUserSummary(user) {
+  const activeBan = isUserBanned(user) ? user.activeBan : null;
+  return {
+    id: user.id,
+    username: user.username,
+    role: user.role,
+    createdAt: user.createdAt,
+    isOnline: onlineUser(user.id),
+    isPrimaryAdmin: user.id === primaryAdminId,
+    accountStatus: activeBan ? 'banned' : 'active',
+    activeBan: activeBan ? {
+      until: activeBan.until,
+      reason: activeBan.reason,
+      actorUsername: activeBan.actorUsername,
+      createdAt: activeBan.createdAt,
+    } : null,
+    moderationHistory: (user.moderationHistory || []).slice(-20).map((entry) => ({
+      action: entry.action,
+      actorUsername: entry.actorUsername,
+      createdAt: entry.createdAt,
+      until: entry.until ?? null,
+      reason: entry.reason || '',
+    })),
+    roleHistory: user.roleHistory,
+  };
+}
 function readGroup(id) { return groupStore.get(id) || null; }
 async function saveGroups() { await writeJsonFile(groupsFile, [...groupStore.values()]); }
 
@@ -506,7 +600,7 @@ async function handlePlatformApi(request, response, pathname) {
       inventory: user.inventory,
       equipped: user.equipped,
       profileSettings: user.profileSettings,
-      friends: user.friends.map(findUserById).filter(Boolean).map(publicProfile),
+      friends: confirmedFriends(user).map(publicProfile),
       friendRequests: user.friendRequests.map(findUserById).filter(Boolean).map(publicProfile),
       sentFriendRequests: user.sentFriendRequests.map(findUserById).filter(Boolean).map(publicProfile),
       groups: user.groups,
@@ -517,6 +611,33 @@ async function handlePlatformApi(request, response, pathname) {
       colorBlockBest: user.colorBlockBest || 0,
       stats: statsByUser[user.id] || { playTimeSeconds: 0, gameStats: {}, achievements: [] },
     });
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/profile/bio') {
+    const user = requireUser(request, response);
+    if (!user) return true;
+    if (!hasTrustedOrigin(request)) {
+      sendJson(response, 403, { error: 'Origine de requête refusée.' });
+      return true;
+    }
+    const body = await readJsonBody(request);
+    if (typeof body.bio !== 'string') {
+      sendJson(response, 400, { error: 'La biographie doit être un texte.' });
+      return true;
+    }
+    const bio = body.bio.trim();
+    if (!bio) {
+      sendJson(response, 400, { error: 'La biographie ne peut pas être vide.' });
+      return true;
+    }
+    if (bio.length > profileBioMaxLength) {
+      sendJson(response, 400, { error: `La biographie est limitée à ${profileBioMaxLength} caractères.` });
+      return true;
+    }
+    user.bio = bio;
+    await saveUsers();
+    sendJson(response, 200, { bio: user.bio });
     return true;
   }
 
@@ -620,12 +741,63 @@ async function handlePlatformApi(request, response, pathname) {
   }
 
   if (method === 'GET' && pathname.startsWith('/api/users/')) {
+    if (pathname.endsWith('/qrcode.svg')) {
+      const id = decodeURIComponent(pathname.slice('/api/users/'.length, -'/qrcode.svg'.length));
+      const target = findUserById(id);
+      if (!target) { sendJson(response, 404, { error: 'Joueur introuvable.' }); return true; }
+      const url = new URL(request.url, `http://${request.headers.host || 'localhost'}`);
+      let profileUrl;
+      try {
+        profileUrl = new URL(url.searchParams.get('url'));
+      } catch {
+        sendJson(response, 400, { error: 'Le lien du profil est invalide.' });
+        return true;
+      }
+      if (!['http:', 'https:'].includes(profileUrl.protocol)
+        || profileUrl.host.toLowerCase() !== (request.headers.host || '').toLowerCase()
+        || profileUrl.pathname !== '/profile.html'
+        || Array.from(profileUrl.searchParams).length !== 1
+        || profileUrl.searchParams.get('id') !== target.id
+        || profileUrl.hash
+        || profileUrl.username
+        || profileUrl.password) {
+        sendJson(response, 400, { error: 'Le QR code doit pointer vers ce profil sur ce site.' });
+        return true;
+      }
+      const svg = await QRCode.toString(profileUrl.href, {
+        type: 'svg',
+        errorCorrectionLevel: 'M',
+        margin: 2,
+      });
+      response.writeHead(200, {
+        'Content-Type': 'image/svg+xml; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      response.end(svg);
+      return true;
+    }
     const id = decodeURIComponent(pathname.slice('/api/users/'.length));
     const target = findUserById(id);
     if (!target) { sendJson(response, 404, { error: 'Joueur introuvable.' }); return true; }
+    const currentUser = getCurrentUser(request);
+    const confirmed = confirmedFriends(target);
     const stats = statsByUser[target.id] || { playTimeSeconds: 0, gameStats: {}, achievements: [] };
     const profile = {
       ...publicProfile(target),
+      bio: target.bio || '',
+      friends: confirmed.map(publicProfile),
+      friendshipStatus: !currentUser
+        ? 'guest'
+        : currentUser.id === target.id
+          ? 'self'
+          : confirmed.some((friend) => friend.id === currentUser.id)
+            ? 'friends'
+            : currentUser.friendRequests.includes(target.id)
+              ? 'incoming_request'
+              : currentUser.sentFriendRequests.includes(target.id)
+                ? 'outgoing_request'
+                : 'none',
       stats: {
         playTimeSeconds: Number(stats.playTimeSeconds) || 0,
         gamesPlayed: Object.values(stats.gameStats || {}).reduce((total, game) => total + (Number(game.sessions) || 0), 0),
@@ -832,7 +1004,7 @@ async function handlePlatformApi(request, response, pathname) {
     const user = requireUser(request, response);
     if (!user) return true;
     if (method === 'GET') {
-      sendJson(response, 200, { friends: user.friends.map(findUserById).filter(Boolean).map(publicProfile) });
+      sendJson(response, 200, { friends: confirmedFriends(user).map(publicProfile) });
       return true;
     }
     if (method === 'POST') {
@@ -978,6 +1150,213 @@ async function handlePlatformApi(request, response, pathname) {
     return true;
   }
 
+  if (method === 'GET' && pathname === '/api/admin/summary') {
+    const admin = requireAdmin(request, response);
+    if (!admin) return true;
+    const recentRoleChanges = users.flatMap((target) => (target.roleHistory || []).map((change) => ({
+      ...change,
+      targetId: target.id,
+      targetUsername: target.username,
+    })))
+      .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+      .slice(0, 8);
+    const primaryAdmin = findUserById(primaryAdminId);
+    sendJson(response, 200, {
+      accountsCount: users.length,
+      onlineCount: users.filter((user) => onlineUser(user.id)).length,
+      moderatorsCount: users.filter((user) => user.role === 'moderator').length,
+      adminsCount: users.filter((user) => user.role === 'admin').length,
+      viewerIsPrimaryAdmin: admin.id === primaryAdminId,
+      primaryAdmin: primaryAdmin ? { id: primaryAdmin.id, username: primaryAdmin.username } : null,
+      recentRoleChanges,
+    });
+    return true;
+  }
+
+  if (method === 'GET' && pathname === '/api/admin/users') {
+    const admin = requireAdmin(request, response);
+    if (!admin) return true;
+    const url = new URL(request.url, `http://${request.headers.host || 'localhost'}`);
+    const query = normalizeUsername(url.searchParams.get('q'));
+    const result = users
+      .filter((user) => !query || normalizeUsername(user.username).includes(query))
+      .sort((left, right) => left.username.localeCompare(right.username, 'fr'))
+      .map(adminUserSummary);
+    sendJson(response, 200, { users: result });
+    return true;
+  }
+
+  const adminUserMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)$/);
+  if (method === 'GET' && adminUserMatch) {
+    const admin = requireAdmin(request, response);
+    if (!admin) return true;
+    const target = findUserById(decodeURIComponent(adminUserMatch[1]));
+    if (!target) { sendJson(response, 404, { error: 'Utilisateur introuvable.' }); return true; }
+    sendJson(response, 200, { user: adminUserSummary(target) });
+    return true;
+  }
+
+  const roleMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)\/role$/);
+  if (method === 'POST' && roleMatch) {
+    const admin = requireAdmin(request, response);
+    if (!admin) return true;
+    if (!hasTrustedOrigin(request)) {
+      sendJson(response, 403, { error: 'Origine de requête refusée.' });
+      return true;
+    }
+    const target = findUserById(decodeURIComponent(roleMatch[1]));
+    if (!target) { sendJson(response, 404, { error: 'Utilisateur introuvable.' }); return true; }
+    if (target.id === primaryAdminId) {
+      sendJson(response, 409, { error: 'Le compte administrateur principal ne peut pas être rétrogradé.' });
+      return true;
+    }
+    const body = await readJsonBody(request);
+    if (!accountRoles.has(body.role)) {
+      sendJson(response, 400, { error: 'Le rôle demandé est invalide.' });
+      return true;
+    }
+    if (body.role === target.role) {
+      sendJson(response, 200, { user: adminUserSummary(target), changed: false });
+      return true;
+    }
+    if (body.role === 'admin' && admin.id !== primaryAdminId) {
+      sendJson(response, 403, { error: 'Seul l’administrateur principal peut nommer un autre administrateur.' });
+      return true;
+    }
+    if (body.role === 'admin' && isUserBanned(target)) {
+      sendJson(response, 409, { error: 'Le bannissement doit être levé avant de promouvoir ce compte.' });
+      return true;
+    }
+    if (target.role === 'admin' && body.role !== 'admin'
+      && users.filter((user) => user.role === 'admin').length <= 1) {
+      sendJson(response, 409, { error: 'Impossible de retirer le dernier rôle administrateur.' });
+      return true;
+    }
+    const previousRole = target.role;
+    const change = {
+      actorId: admin.id,
+      actorUsername: admin.username,
+      previousRole,
+      newRole: body.role,
+      createdAt: new Date().toISOString(),
+    };
+    target.role = body.role;
+    target.roleHistory.push(change);
+    try {
+      await saveUsers();
+    } catch (error) {
+      target.role = previousRole;
+      target.roleHistory.pop();
+      throw error;
+    }
+    sendJson(response, 200, { user: adminUserSummary(target), changed: true });
+    return true;
+  }
+
+  const banMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)\/ban$/);
+  if (method === 'POST' && banMatch) {
+    const admin = requireAdmin(request, response);
+    if (!admin) return true;
+    if (!hasTrustedOrigin(request)) {
+      sendJson(response, 403, { error: 'Origine de requête refusée.' });
+      return true;
+    }
+    const target = findUserById(decodeURIComponent(banMatch[1]));
+    if (!target) { sendJson(response, 404, { error: 'Utilisateur introuvable.' }); return true; }
+    if (target.id === primaryAdminId || target.role === 'admin') {
+      sendJson(response, 409, { error: 'Un compte administrateur ne peut pas être banni.' });
+      return true;
+    }
+    const body = await readJsonBody(request);
+    if (!banDurations.has(body.duration)) {
+      sendJson(response, 400, { error: 'La durée du bannissement est invalide.' });
+      return true;
+    }
+    const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (reason.length > 240) {
+      sendJson(response, 400, { error: 'Le motif est limité à 240 caractères.' });
+      return true;
+    }
+    const createdAt = new Date();
+    const duration = banDurations.get(body.duration);
+    const entry = {
+      action: 'ban',
+      actorId: admin.id,
+      actorUsername: admin.username,
+      createdAt: createdAt.toISOString(),
+      until: duration === null ? null : new Date(createdAt.getTime() + duration).toISOString(),
+      reason,
+    };
+    const previousBan = target.activeBan;
+    const previousHistory = target.moderationHistory;
+    target.activeBan = entry;
+    target.moderationHistory = [...(target.moderationHistory || []), entry].slice(-100);
+    try {
+      await saveUsers();
+    } catch (error) {
+      target.activeBan = previousBan;
+      target.moderationHistory = previousHistory;
+      throw error;
+    }
+    for (const [token, session] of sessions) {
+      if (session.userId === target.id) sessions.delete(token);
+    }
+    onlineUsers.delete(target.id);
+    for (const key of activeGameSessions.keys()) {
+      if (key.startsWith(`${target.id}:`)) activeGameSessions.delete(key);
+    }
+    for (const key of playerPositions.keys()) {
+      if (key.startsWith(`${target.id}:`)) playerPositions.delete(key);
+    }
+    for (const socket of gameSockets) {
+      if (socket.userId === target.id && socket.readyState === WebSocket.OPEN) {
+        socket.close(4003, 'Compte banni');
+      }
+    }
+    sendJson(response, 200, {
+      user: adminUserSummary(target),
+      message: duration === null ? 'Bannissement définitif enregistré.' : 'Bannissement temporaire enregistré.',
+    });
+    return true;
+  }
+
+  const unbanMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)\/unban$/);
+  if (method === 'POST' && unbanMatch) {
+    const admin = requireAdmin(request, response);
+    if (!admin) return true;
+    if (!hasTrustedOrigin(request)) {
+      sendJson(response, 403, { error: 'Origine de requête refusée.' });
+      return true;
+    }
+    const target = findUserById(decodeURIComponent(unbanMatch[1]));
+    if (!target) { sendJson(response, 404, { error: 'Utilisateur introuvable.' }); return true; }
+    if (!isUserBanned(target)) {
+      sendJson(response, 409, { error: 'Ce compte ne fait pas l’objet d’un bannissement actif.' });
+      return true;
+    }
+    const previousBan = target.activeBan;
+    const previousHistory = target.moderationHistory;
+    const entry = {
+      action: 'unban',
+      actorId: admin.id,
+      actorUsername: admin.username,
+      createdAt: new Date().toISOString(),
+      until: previousBan.until,
+      reason: '',
+    };
+    target.activeBan = null;
+    target.moderationHistory = [...(target.moderationHistory || []), entry].slice(-100);
+    try {
+      await saveUsers();
+    } catch (error) {
+      target.activeBan = previousBan;
+      target.moderationHistory = previousHistory;
+      throw error;
+    }
+    sendJson(response, 200, { user: adminUserSummary(target), message: 'Bannissement levé.' });
+    return true;
+  }
+
   if (method === 'GET' && pathname === '/api/admin/games') {
     const admin = requireAdmin(request, response);
     if (!admin) return true;
@@ -1068,6 +1447,10 @@ const server = http.createServer(async (request, response) => {
     }
 
     const currentUser = getCurrentUser(request);
+    const publicAvatarView = pathname === '/character.html'
+      && url.searchParams.get('avatar') === '1'
+      && url.searchParams.get('customize') !== '1'
+      && findUserById(url.searchParams.get('user'));
 
     if (pathname === '/' && currentUser) {
       response.writeHead(302, { Location: '/home.html', 'Cache-Control': 'no-store' });
@@ -1075,7 +1458,7 @@ const server = http.createServer(async (request, response) => {
       return;
     }
 
-    if (privatePages.has(pathname) && !currentUser) {
+    if (privatePages.has(pathname) && !currentUser && !publicAvatarView) {
       response.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' });
       response.end();
       return;
@@ -1147,9 +1530,15 @@ initializeUsers().then(() => {
   }
 
   wss.on('connection', (ws) => {
+    gameSockets.add(ws);
     ws.on('message', (raw) => {
       let message;
       try { message = JSON.parse(raw.toString()); } catch { return; }
+      const currentAccount = findUserById(ws.userId);
+      if (!currentAccount || isUserBanned(currentAccount)) {
+        ws.close(4003, 'Compte banni');
+        return;
+      }
       if (message.type === 'join') {
         const roomId = String(message.roomId || `public-${message.gameId || 'lobby'}`).slice(0, 80);
         const gameId = String(message.gameId || '').slice(0, 80);
@@ -1183,6 +1572,7 @@ initializeUsers().then(() => {
           username: ws.username,
           position: { x: 0, y: 0, z: 0 },
           rotation: 0,
+          powers: { fly: false, invisible: false, freeze: false, speed: false },
           avatar: account ? getEffectiveAvatar(account) : {},
           updatedAt: now,
         });
@@ -1206,30 +1596,36 @@ initializeUsers().then(() => {
         activeGameSessions.set(`${ws.userId}:${gameId}`, { roomId, startedAt: now, socket: ws });
         playerPositions.set(`${ws.userId}:${gameId}`, { x: 0, z: 0, roomId, updatedAt: now });
         onlineUsers.set(ws.userId, now);
-        ws.send(JSON.stringify({ type: 'joined', roomId, players: [...room.states.values()].filter((player) => player.userId !== ws.userId) }));
+        ws.send(JSON.stringify({ type: 'joined', roomId, userId: ws.userId, players: [...room.states.values()].filter((player) => player.userId !== ws.userId) }));
         broadcastRoom(roomId, { type: 'playerJoined', player: room.states.get(ws.userId) }, ws);
       }
       if (message.type === 'state' && ws.roomId) {
         const room = multiplayerRooms.get(ws.roomId);
         if (!room) return;
+        const previous = room.states.get(ws.userId);
+        if (!previous || previous.powers?.freeze) return;
         const x = Number(message.position?.x);
         const y = Number(message.position?.y);
         const z = Number(message.position?.z);
         const rotation = Number(message.rotation);
-        if (![x, y, z, rotation].every(Number.isFinite) || Math.abs(y) > 10) return;
+        const maxHeight = previous.powers?.fly ? 30 : 2;
+        if (![x, y, z, rotation].every(Number.isFinite) || y < -2 || y > maxHeight) return;
+        if (ws.gameId === 'color-block' && (Math.abs(x) > 9 || Math.abs(z) > 9)) return;
+        const now = Date.now();
+        const elapsed = Math.max(0, (now - previous.updatedAt) / 1000);
+        const maxSpeed = ws.gameId === 'color-block' ? 12 : 8;
+        const allowedSpeed = previous.powers?.speed ? maxSpeed * 2 : maxSpeed;
+        if (Math.hypot(x - previous.position.x, y - previous.position.y, z - previous.position.z) > 1 + elapsed * allowedSpeed) return;
         if (ws.gameId === 'island-life') {
           if (Math.hypot(x, z) > islandLayout.playableRadius) return;
-          const previous = room.states.get(ws.userId);
-          const elapsed = Math.max(0, (Date.now() - (previous?.updatedAt || Date.now())) / 1000);
-          if (previous && Math.hypot(x - previous.position.x, z - previous.position.z) > 1 + elapsed * 8) return;
         }
-        const now = Date.now();
         const account = findUserById(ws.userId);
         const player = {
           userId: ws.userId,
           username: ws.username,
           position: { x, y, z },
           rotation,
+          powers: previous.powers,
           avatar: account ? getEffectiveAvatar(account) : {},
           updatedAt: now,
         };
@@ -1237,6 +1633,82 @@ initializeUsers().then(() => {
         playerPositions.set(`${ws.userId}:${ws.gameId}`, { x, z, roomId: ws.roomId, updatedAt: now });
         onlineUsers.set(ws.userId, now);
         broadcastRoom(ws.roomId, { type: 'playerState', player }, ws);
+      }
+      if (message.type === 'adminCommand' && ws.roomId) {
+        const admin = findUserById(ws.userId);
+        const room = multiplayerRooms.get(ws.roomId);
+        const respond = (ok, text) => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'adminCommandResult', ok, message: text }));
+          }
+        };
+        if (admin?.role !== 'admin') {
+          respond(false, 'Droits administrateur requis.');
+          return;
+        }
+        if (!room || !room.states.has(ws.userId)) {
+          respond(false, 'Tu dois être dans une partie pour utiliser ces commandes.');
+          return;
+        }
+        if (!['island-life', 'color-block'].includes(ws.gameId)) {
+          respond(false, 'Les commandes admin ne sont pas disponibles dans ce jeu.');
+          return;
+        }
+        const targetId = String(message.targetUserId || '');
+        if (message.action === 'power') {
+          const target = room.states.get(targetId);
+          const targetAccount = findUserById(targetId);
+          if (!target || !targetAccount) {
+            respond(false, 'Ce joueur n’est plus dans la partie.');
+            return;
+          }
+          if (targetAccount.role === 'admin' && targetId !== ws.userId) {
+            respond(false, 'Les commandes ne peuvent pas cibler un administrateur.');
+            return;
+          }
+          if (!adminGamePowers.has(message.power) || typeof message.enabled !== 'boolean') {
+            respond(false, 'Commande invalide.');
+            return;
+          }
+          target.powers[message.power] = message.enabled;
+          if (message.power === 'fly' && !message.enabled && target.position.y > 1.5) {
+            target.position.y = 1.5;
+          }
+          target.updatedAt = Date.now();
+          broadcastRoom(ws.roomId, { type: 'playerState', player: target });
+          respond(true, `${message.power} ${message.enabled ? 'activé' : 'désactivé'} pour @${target.username}.`);
+          return;
+        }
+        if (message.action === 'teleport') {
+          const target = room.states.get(targetId);
+          const actor = room.states.get(ws.userId);
+          if (!target || !actor) {
+            respond(false, 'Ce joueur n’est plus dans la partie.');
+            return;
+          }
+          actor.position = {
+            x: target.position.x,
+            y: Math.max(-1, Math.min(target.position.y, actor.powers.fly ? 30 : 1.5)),
+            z: target.position.z,
+          };
+          actor.rotation = target.rotation;
+          actor.updatedAt = Date.now();
+          playerPositions.set(`${ws.userId}:${ws.gameId}`, {
+            x: actor.position.x,
+            z: actor.position.z,
+            roomId: ws.roomId,
+            updatedAt: actor.updatedAt,
+          });
+          broadcastRoom(ws.roomId, {
+            type: 'adminTeleport',
+            userId: ws.userId,
+            position: actor.position,
+            rotation: actor.rotation,
+          });
+          respond(true, `Téléporté près de @${target.username}.`);
+          return;
+        }
+        respond(false, 'Commande invalide.');
       }
       if (message.type === 'startRound' && ws.roomId && ws.gameId === 'color-block') {
         const room = multiplayerRooms.get(ws.roomId);
@@ -1283,6 +1755,7 @@ initializeUsers().then(() => {
     });
 
     ws.on('close', () => {
+      gameSockets.delete(ws);
       if (!ws.roomId) return;
       const room = multiplayerRooms.get(ws.roomId);
       if (!room) return;

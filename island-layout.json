@@ -3,12 +3,55 @@
   "objectives": [
     { "id": "town-square", "name": "Place des Embruns", "x": 0, "z": 0, "radius": 9, "reward": 35 },
     { "id": "harbor", "name": "Vieux port", "x": 42, "z": 5, "radius": 9, "reward": 45 },
-    { "id": "forest-lookout", "name": "Belvédère des Pins", "x": -38, "z": -38, "radius": 9, "reward": 55 }
+    { "id": "forest-lookout", "name": "Belvédère des Pins", "x": -56, "z": -52, "radius": 9, "reward": 55 }
   ],
   "houses": [
-    { "id": "house-ocean", "name": "Villa Océane", "price": 350, "x": -29, "z": -29, "bedrooms": 2, "description": "Une maison lumineuse près du jardin." },
-    { "id": "house-pines", "name": "Maison des Pins", "price": 500, "x": -10, "z": -29, "bedrooms": 3, "description": "Une demeure familiale avec accès au parc." },
-    { "id": "house-coral", "name": "Petit Chalet Corail", "price": 275, "x": 10, "z": -29, "bedrooms": 2, "description": "Un chalet chaleureux au cœur du quartier résidentiel." },
-    { "id": "house-sun", "name": "Villa du Soleil", "price": 650, "x": 29, "z": -29, "bedrooms": 4, "description": "Une grande villa moderne près du centre-ville." }
-  ]
+    { "id": "house-ocean", "name": "Villa Océane", "price": 350, "x": -33, "z": -33, "bedrooms": 2, "description": "Une maison lumineuse près du jardin." },
+    { "id": "house-pines", "name": "Maison des Pins", "price": 500, "x": -9.5, "z": -33, "bedrooms": 3, "description": "Une demeure familiale avec accès au parc." },
+    { "id": "house-coral", "name": "Petit Chalet Corail", "price": 275, "x": 9.5, "z": -33, "bedrooms": 2, "description": "Un chalet chaleureux au cœur du quartier résidentiel." },
+    { "id": "house-sun", "name": "Villa du Soleil", "price": 650, "x": 33, "z": -33, "bedrooms": 4, "description": "Une grande villa moderne près du centre-ville." }
+  ],
+  "city": {
+    "roads": [
+      { "x": 0, "z": -21, "width": 7, "length": 110, "axis": "x", "class": "avenue" },
+      { "x": 0, "z": 21, "width": 7, "length": 110, "axis": "x", "class": "avenue" },
+      { "x": -21, "z": 0, "width": 7, "length": 110, "axis": "z", "class": "avenue" },
+      { "x": 21, "z": 0, "width": 7, "length": 110, "axis": "z", "class": "avenue" },
+      { "x": 0, "z": -46, "width": 5, "length": 92, "axis": "x", "class": "street" },
+      { "x": 0, "z": 46, "width": 5, "length": 92, "axis": "x", "class": "street" }
+    ],
+    "districts": [
+      { "name": "Centre des Embruns", "x": 0, "z": 0, "color": "#e6b96f" },
+      { "name": "Quartier résidentiel", "x": -34, "z": 0, "color": "#8fba9b" },
+      { "name": "Quartier civique", "x": 0, "z": 47, "color": "#93b8c5" },
+      { "name": "Parc des Pins", "x": -56, "z": -52, "color": "#9cc77d" },
+      { "name": "Loisirs du Littoral", "x": 54, "z": -42, "color": "#83c7c9" }
+    ],
+    "residences": [
+      { "id": "house-ocean", "name": "Villa Océane", "x": -33, "z": -33, "width": 10, "depth": 9, "height": 5.8, "facing": "south", "style": 0, "interior": 0 },
+      { "id": "house-pines", "name": "Maison des Pins", "x": -9.5, "z": -33, "width": 10, "depth": 9, "height": 5.8, "facing": "south", "style": 1, "interior": 1 },
+      { "id": "house-coral", "name": "Petit Chalet Corail", "x": 9.5, "z": -33, "width": 10, "depth": 9, "height": 5.8, "facing": "south", "style": 2, "interior": 2 },
+      { "id": "house-sun", "name": "Villa du Soleil", "x": 33, "z": -33, "width": 10, "depth": 9, "height": 5.8, "facing": "south", "style": 3, "interior": 3 },
+      { "id": "house-rivage", "name": "Maison du Rivage", "x": -33, "z": 33, "width": 10, "depth": 9, "height": 5.8, "facing": "north", "style": 4, "interior": 4 },
+      { "id": "house-jardin", "name": "Maison du Jardin", "x": -9.5, "z": 33, "width": 10, "depth": 9, "height": 5.8, "facing": "north", "style": 5, "interior": 5 },
+      { "id": "house-corail", "name": "Villa Corail", "x": 9.5, "z": 33, "width": 10, "depth": 9, "height": 5.8, "facing": "north", "style": 0, "interior": 2 },
+      { "id": "house-lagune", "name": "Maison de la Lagune", "x": 33, "z": 33, "width": 10, "depth": 9, "height": 5.8, "facing": "north", "style": 2, "interior": 0 },
+      { "id": "house-verger", "name": "Maison du Verger", "x": -34, "z": -10, "width": 9, "depth": 8, "height": 5.3, "facing": "east", "style": 1, "interior": 3 },
+      { "id": "house-pins", "name": "Villa des Pins", "x": -34, "z": 10, "width": 9, "depth": 8, "height": 5.3, "facing": "east", "style": 4, "interior": 1 },
+      { "id": "house-phare", "name": "Maison du Phare", "x": 34, "z": -10, "width": 9, "depth": 8, "height": 5.3, "facing": "west", "style": 3, "interior": 5 },
+      { "id": "house-cote", "name": "Villa de la Côte", "x": 34, "z": 10, "width": 9, "depth": 8, "height": 5.3, "facing": "west", "style": 5, "interior": 4 }
+    ],
+    "buildings": [
+      { "name": "Marché des Embruns", "x": 0, "z": 12, "width": 8, "depth": 5.5, "height": 5.4, "rotation": 3.141593, "kind": "market", "style": 0 },
+      { "name": "Café du Vieux Port", "x": 12, "z": 0, "width": 8, "depth": 5.5, "height": 5.2, "rotation": -1.570796, "kind": "cafe", "style": 1 },
+      { "name": "Salon Élégance", "x": -12, "z": 0, "width": 8, "depth": 5.5, "height": 5.2, "rotation": 1.570796, "kind": "salon", "style": 2 },
+      { "name": "Supérette des Pins", "x": 0, "z": -12, "width": 8, "depth": 5.5, "height": 5.6, "rotation": 0, "kind": "grocery", "style": 3 },
+      { "name": "Atelier des Marées", "x": -11, "z": -11, "width": 5.4, "depth": 5.4, "height": 5.4, "rotation": 0.785398, "kind": "boutique", "style": 4 },
+      { "name": "Hôtel de ville", "x": -30, "z": 60, "width": 14, "depth": 10, "height": 8.5, "rotation": 3.141593, "kind": "civic", "style": 0 },
+      { "name": "Hôpital des Embruns", "x": -10, "z": 60, "width": 14, "depth": 10, "height": 8.5, "rotation": 3.141593, "kind": "civic", "style": 1 },
+      { "name": "Commissariat", "x": 10, "z": 60, "width": 14, "depth": 10, "height": 7, "rotation": 3.141593, "kind": "civic", "style": 2 },
+      { "name": "École du Littoral", "x": 30, "z": 60, "width": 14, "depth": 10, "height": 7.5, "rotation": 3.141593, "kind": "civic", "style": 3 }
+    ],
+    "parking": { "x": 0, "z": 74, "width": 42, "depth": 12 }
+  }
 }

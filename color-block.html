@@ -21,6 +21,7 @@
   <section class="panel" id="endPanel" hidden><h1 id="endTitle">Partie terminée</h1><p id="endStats"></p><button id="retry">Rejouer</button><a href="/home.html" style="color:white">Retour à l'accueil</a></section>
   <script type="module">
     import * as THREE from '/three.module.js';
+    import { attachAdminGameTools } from '/admin-game-tools.js';
     const params=new URLSearchParams(location.search), roomId=params.get('room');
     const scene=new THREE.Scene();scene.background=new THREE.Color(0x090d24);scene.fog=new THREE.Fog(0x090d24,30,70);
     const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.1,200);camera.position.set(14,18,16);camera.lookAt(0,0,0);
@@ -53,10 +54,11 @@
       return group;
     }
     const player=createAvatar();
-    let keys=new Set(),active=false,eliminated=false,round=0,requestedColor='',roundTimer=0,startedAt=0,last=performance.now(),finishSent=false,multiplayer=false,socket=null,remote=new Map(),matchId='',waitingForMatch=true;
+    let adminGamePowers={fly:false,invisible:false,freeze:false,speed:false};
+    let keys=new Set(),active=false,eliminated=false,round=0,requestedColor='',roundTimer=0,startedAt=0,last=performance.now(),finishSent=false,multiplayer=false,socket=null,remote=new Map(),matchId='',waitingForMatch=true,localUserId=null;
     let jumpVelocity=0,jumpHeight=0,walkCycle=0,walkBlend=0;
     function syncRemotePlayers(){for(const [id,group] of remote){if(!group.userData.target)continue;group.position.lerp(group.userData.target,.18)}}
-    function createRemotePlayer(player){const group=createAvatar(player.avatar?.outfitSelect,player.avatar?.skinToneSelect);remote.set(player.userId,group)}
+    function createRemotePlayer(player){const group=createAvatar(player.avatar?.outfitSelect,player.avatar?.skinToneSelect);group.visible=player.powers?.invisible!==true;remote.set(player.userId,group)}
     function resetRound(){
       round++;
       const duration=Math.max(3,round<2?10:round<4?8:round<7?6:round<10?5:3);
@@ -149,13 +151,80 @@
         player.userData.top.color.setHex(outfit[avatar.outfitSelect]||outfit.ocean);
         player.userData.skinMat.color.setHex(skin[avatar.skinToneSelect]||skin.warm);
       }).catch(()=>{});
-      if(roomId){socket=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws/multiplayer`);socket.addEventListener('open',()=>socket.send(JSON.stringify({type:'join',gameId:'color-block',roomId})));socket.addEventListener('message',event=>{let m;try{m=JSON.parse(event.data)}catch{return}if(m.type==='matchState'){matchId=m.match.matchId;waitingForMatch=false}if(m.type==='roundState'){matchId=m.matchId;startServerRound(m.round,m.target,m.duration,m.seed)}if(m.type==='playerEliminated'&&m.userId!==undefined)showGameMessage(`${m.username||'Un joueur'} a été éliminé.`);if(m.type==='matchFinished')showMatchFinished(m.winner,m.players);if(multiplayer&&m.type==='joined')m.players.forEach(p=>{createRemotePlayer(p);remote.get(p.userId).userData.target=new THREE.Vector3(p.position.x,p.position.y,p.position.z)});if(multiplayer&&m.type==='playerJoined'){createRemotePlayer(m.player);remote.get(m.player.userId).userData.target=new THREE.Vector3(m.player.position.x,m.player.position.y,m.player.position.z)}if(multiplayer&&m.type==='playerState'){const group=remote.get(m.player.userId)||(()=>{createRemotePlayer(m.player);return remote.get(m.player.userId)})();group.userData.target=new THREE.Vector3(m.player.position.x,m.player.position.y,m.player.position.z)}if(multiplayer&&m.type==='playerLeft'){const group=remote.get(m.userId);if(group){scene.remove(group);remote.delete(m.userId)}}});}
+      if(roomId){
+        socket=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws/multiplayer`);
+        socket.addEventListener('open',()=>socket.send(JSON.stringify({type:'join',gameId:'color-block',roomId})));
+        socket.addEventListener('close',event=>{if(event.code===4003)showGameMessage('Ton compte est banni et a été déconnecté de la partie.')});
+        socket.addEventListener('message',event=>{
+          let m;try{m=JSON.parse(event.data)}catch{return}
+          if(m.type==='matchState'){matchId=m.match.matchId;waitingForMatch=false}
+          if(m.type==='roundState'){matchId=m.matchId;startServerRound(m.round,m.target,m.duration,m.seed)}
+          if(m.type==='playerEliminated'&&m.userId!==undefined)showGameMessage(`${m.username||'Un joueur'} a été éliminé.`);
+          if(m.type==='matchFinished')showMatchFinished(m.winner,m.players);
+          if(m.type==='joined'){
+            localUserId=m.userId;
+            if(multiplayer)m.players.forEach(p=>{createRemotePlayer(p);remote.get(p.userId).userData.target=new THREE.Vector3(p.position.x,p.position.y,p.position.z)});
+          }
+          if(multiplayer&&m.type==='playerJoined'){
+            const p=m.player;
+            const group=remote.get(p.userId)||(()=>{createRemotePlayer(p);return remote.get(p.userId)})();
+            group.userData.target=new THREE.Vector3(p.position.x,p.position.y,p.position.z);
+            group.visible=p.powers?.invisible!==true;
+          }
+          if(m.type==='playerState'){
+            const p=m.player;
+            if(p.userId===localUserId){
+              adminGamePowers={...adminGamePowers,...p.powers};
+              player.visible=!adminGamePowers.invisible;
+              player.position.set(p.position.x,p.position.y,p.position.z);
+              jumpHeight=p.position.y;
+              if(adminGamePowers.freeze){keys.clear();jumpVelocity=0}
+            }else if(multiplayer){
+              const group=remote.get(p.userId)||(()=>{createRemotePlayer(p);return remote.get(p.userId)})();
+              group.userData.target=new THREE.Vector3(p.position.x,p.position.y,p.position.z);
+              group.visible=p.powers?.invisible!==true;
+            }
+          }
+          if(m.type==='adminTeleport'&&m.userId!==undefined){
+            if(m.userId===localUserId){
+              player.position.set(m.position.x,m.position.y,m.position.z);
+              player.rotation.y=m.rotation;
+              jumpHeight=m.position.y;
+              jumpVelocity=0;
+            }else if(multiplayer){
+              const group=remote.get(m.userId);
+              if(group)group.userData.target=new THREE.Vector3(m.position.x,m.position.y,m.position.z);
+            }
+          }
+          if(multiplayer&&m.type==='playerLeft'){const group=remote.get(m.userId);if(group){scene.remove(group);remote.delete(m.userId)}}
+        });
+        attachAdminGameTools(socket,{
+          onLocalState(state){
+            adminGamePowers={...adminGamePowers,...state.powers};
+            player.visible=!adminGamePowers.invisible;
+            player.position.set(state.position.x,state.position.y,state.position.z);
+            jumpHeight=state.position.y;
+            if(adminGamePowers.freeze){keys.clear();jumpVelocity=0}
+          },
+          onTeleport(userId,position,rotation,localUserId){
+            if(userId===localUserId){
+              player.position.set(position.x,position.y,position.z);
+              player.rotation.y=rotation;
+              jumpHeight=position.y;
+              jumpVelocity=0;
+            }else{
+              const group=remote.get(userId);
+              if(group)group.userData.target=new THREE.Vector3(position.x,position.y,position.z);
+            }
+          },
+        }).catch(()=>showGameMessage('Les commandes administrateur en jeu n’ont pas pu être chargées.'));
+      }
       let wait=5;document.querySelector('#phase').textContent='Départ dans';document.querySelector('#colorName').textContent='ARENA';document.querySelector('#timer').textContent=wait;
       const waitTimer=setInterval(()=>{wait-=1;document.querySelector('#timer').textContent=wait>0?wait:'C\'EST PARTI';if(wait<=0){clearInterval(waitTimer);startedAt=performance.now();if(multiplayer&&socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'startRound',round:1}));else{active=true;resetRound()}}},1000)}
     document.querySelector('#startSolo').addEventListener('click',()=>start('solo'));document.querySelector('#startMulti').addEventListener('click',()=>start('multi'));document.querySelector('#retry').addEventListener('click',()=>{document.querySelector('#endPanel').hidden=true;start('solo')});
     addEventListener('keydown',e=>{
       keys.add(e.key.toLowerCase());
-      if(e.code==='Space'&&!e.repeat&&jumpHeight===0){jumpVelocity=6.2}
+      if(e.code==='Space'&&!e.repeat&&jumpHeight===0&&!adminGamePowers.fly){jumpVelocity=6.2}
     });
     addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
     renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastPointer={x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId)});
@@ -163,18 +232,27 @@
     renderer.domElement.addEventListener('pointerup',()=>{dragging=false});
     renderer.domElement.addEventListener('wheel',e=>{e.preventDefault();cameraDistance=THREE.MathUtils.clamp(cameraDistance*Math.exp(e.deltaY*.001),.35,28)},{passive:false});
     function animate(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(active&&!eliminated){
-      const dx=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('q')||keys.has('a')||keys.has('arrowleft')?1:0);
-      const dz=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('z')||keys.has('w')||keys.has('arrowup')?1:0);
-      const len=Math.hypot(dx,dz)||1;
-      const speed=keys.has('shift')?8.2:4.8;
-      if(dx||dz){const moveX=dx/len,moveZ=dz/len;player.position.x+=moveX*speed*dt;player.position.z+=moveZ*speed*dt;player.rotation.y=Math.atan2(moveX,moveZ)}
-      player.position.x=THREE.MathUtils.clamp(player.position.x,-9,9);player.position.z=THREE.MathUtils.clamp(player.position.z,-9,9);
-      if(jumpVelocity!==0||jumpHeight>0){jumpVelocity-=16*dt;jumpHeight=Math.max(0,jumpHeight+jumpVelocity*dt);if(jumpHeight===0)jumpVelocity=0}
-      player.position.y=jumpHeight;
-      const isMoving=dx!==0||dz!==0;walkBlend+=( (isMoving?1:0)-walkBlend)*Math.min(1,dt*10);if(isMoving)walkCycle+=dt*(keys.has('shift')?13:9);
-      for(const leg of player.userData.legs)leg.rotation.x=Math.sin(walkCycle+(leg===player.userData.legs[0]?0:Math.PI))*walkBlend*.65;
-      for(const arm of player.userData.arms)arm.rotation.x=-Math.sin(walkCycle+(arm===player.userData.arms[0]?0:Math.PI))*walkBlend*.45;
-      if(multiplayer&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'state',position:{x:player.position.x,y:player.position.y,z:player.position.z},rotation:player.rotation.y}))}
+      let dx=0,dz=0;
+      if(adminGamePowers.freeze){keys.clear();jumpVelocity=0}
+      else{
+        dx=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('q')||keys.has('a')||keys.has('arrowleft')?1:0);
+        dz=(keys.has('s')||keys.has('arrowdown')?1:0)-(keys.has('z')||keys.has('w')||keys.has('arrowup')?1:0);
+        const len=Math.hypot(dx,dz)||1;
+        const multiplier=adminGamePowers.speed?2:1;
+        const speed=(keys.has('shift')?8.2:4.8)*multiplier;
+        if(dx||dz){const moveX=dx/len,moveZ=dz/len;player.position.x+=moveX*speed*dt;player.position.z+=moveZ*speed*dt;player.rotation.y=Math.atan2(moveX,moveZ)}
+        player.position.x=THREE.MathUtils.clamp(player.position.x,-9,9);player.position.z=THREE.MathUtils.clamp(player.position.z,-9,9);
+        if(adminGamePowers.fly){
+          const vertical=Number(keys.has(' '))-Number(keys.has('control'));
+          jumpHeight=THREE.MathUtils.clamp(jumpHeight+vertical*(keys.has('shift')?8.2:4.8)*multiplier*dt,0,25);
+          jumpVelocity=0;
+        }else if(jumpVelocity!==0||jumpHeight>0){jumpVelocity-=16*dt;jumpHeight=Math.max(0,jumpHeight+jumpVelocity*dt);if(jumpHeight===0)jumpVelocity=0}
+        player.position.y=jumpHeight;
+        const isMoving=dx!==0||dz!==0;walkBlend+=( (isMoving?1:0)-walkBlend)*Math.min(1,dt*10);if(isMoving)walkCycle+=dt*(keys.has('shift')?13:9);
+        for(const leg of player.userData.legs)leg.rotation.x=Math.sin(walkCycle+(leg===player.userData.legs[0]?0:Math.PI))*walkBlend*.65;
+        for(const arm of player.userData.arms)arm.rotation.x=-Math.sin(walkCycle+(arm===player.userData.arms[0]?0:Math.PI))*walkBlend*.45;
+        if(multiplayer&&socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'state',position:{x:player.position.x,y:player.position.y,z:player.position.z},rotation:player.rotation.y}))}
+      }
       roundTimer-=dt;document.querySelector('#timer').textContent=Math.max(0,roundTimer).toFixed(1)+' s';if(roundTimer<=0){resolveRound();roundTimer=999}
     }syncRemotePlayers();
       for(const t of tiles){if(t.userData.falling){t.position.y-=dt*7;t.rotation.z+=dt*(t.position.x>=0?1:-1);if(t.position.y<-8)t.visible=false}}

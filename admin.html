@@ -3,102 +3,609 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#11131c" />
   <title>Administration — Playground</title>
   <style>
-    :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; background:#11131c; color:#f3f5fa; }
-    * { box-sizing:border-box } body { margin:0 } header { display:flex; align-items:center; justify-content:space-between; padding:18px 28px; border-bottom:1px solid #ffffff12 }
-    a,button,input,textarea,select { font:inherit } a { color:#cdbfff; text-decoration:none } main { max-width:980px; margin:auto; padding:32px 20px }
-    h1 { margin-top:0 } .layout { display:grid; grid-template-columns:340px 1fr; gap:20px } .card { border:1px solid #303341; border-radius:16px; background:#191b25; padding:18px }
-    form { display:grid; gap:10px } input,textarea,select { width:100%; border:1px solid #303341; border-radius:9px; background:#11131c; color:#fff; padding:10px }
-    textarea { min-height:80px; resize:vertical } button { border:0; border-radius:9px; background:#b7a0ff; color:#21183c; padding:10px 12px; font-weight:800; cursor:pointer }
-    .game { display:grid; grid-template-columns:1fr auto; gap:12px; align-items:center; padding:13px 0; border-bottom:1px solid #ffffff10 } .game:last-child { border:0 }
-    .game strong { display:block } .game small { color:#9298a9 } .actions { display:flex; gap:7px } .actions button { padding:7px 9px } .danger { background:#9e5b69; color:white }
-    @media(max-width:720px){.layout{grid-template-columns:1fr}}
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #f3f5fa; background: #11131c; --muted: #9298aa; --purple: #b7a0ff; }
+    * { box-sizing: border-box; }
+    body { min-width: 320px; min-height: 100vh; margin: 0; background: radial-gradient(ellipse at 75% 0,#302548 0,transparent 35%),#11131c; }
+    a,button,input,textarea,select { font: inherit; }
+    a { color: #cdbfff; text-decoration: none; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 66px; padding: 12px clamp(16px,4vw,36px); border-bottom: 1px solid #ffffff12; background: #11131ccc; }
+    .brand { display: flex; align-items: center; gap: 10px; color: #f3f5fa; font-size: 13px; font-weight: 800; }
+    .brand-mark { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 10px; background: linear-gradient(145deg,#c8b3ff,#8062e8); color: #251b3b; }
+    main { width: min(1180px,100%); margin: 0 auto; padding: 32px 22px 56px; }
+    .intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 22px; }
+    .eyebrow { margin: 0 0 7px; color: #bea8ff; font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(26px,4vw,38px); letter-spacing: -.05em; }
+    .intro p:last-child { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 17px; padding: 6px; border: 1px solid #ffffff12; border-radius: 13px; background: #171923; }
+    .tab { min-height: 37px; padding: 0 13px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: #aeb2c0; font-size: 11px; font-weight: 750; cursor: pointer; }
+    .tab[aria-selected="true"] { border-color: #51466a; background: #302740; color: #e8dfff; }
+    .view[hidden] { display: none; }
+    .notice { min-height: 18px; margin: 0 0 12px; color: #f09aaa; font-size: 11px; }
+    .notice.success { color: #8be0b0; }
+    .stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin-bottom: 15px; }
+    .stat,.card { border: 1px solid #ffffff14; border-radius: 15px; background: #191c27; }
+    .stat { min-height: 92px; padding: 16px; }
+    .stat strong { display: block; margin-bottom: 7px; font-size: 24px; }
+    .stat span { color: var(--muted); font-size: 10px; }
+    .card { padding: 18px; }
+    .card h2 { margin: 0 0 14px; font-size: 15px; }
+    .dashboard-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 15px; }
+    .primary-info { color: #d3d5df; font-size: 12px; line-height: 1.7; }
+    .primary-info strong { color: #f3f5fa; }
+    .audit-list { display: grid; gap: 9px; }
+    .audit-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid #ffffff10; font-size: 11px; }
+    .audit-row:last-child { border-bottom: 0; }
+    .audit-row small { display: block; margin-top: 4px; color: var(--muted); font-size: 9px; }
+    .users-layout { display: grid; grid-template-columns: minmax(250px,.85fr) minmax(0,1.35fr); gap: 15px; }
+    .search-label,.field-label { display: block; margin-bottom: 7px; color: #c6c9d4; font-size: 10px; font-weight: 750; }
+    input,textarea,select { width: 100%; border: 1px solid #363846; border-radius: 9px; outline: none; background: #11131c; color: #f3f5fa; padding: 10px 11px; }
+    input:focus,textarea:focus,select:focus { border-color: #a68eff; }
+    .user-list { display: grid; gap: 7px; max-height: 560px; overflow: auto; margin-top: 12px; }
+    .user-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; padding: 10px; border: 1px solid #ffffff12; border-radius: 10px; background: #151721; color: #f3f5fa; text-align: left; cursor: pointer; }
+    .user-row[aria-pressed="true"] { border-color: #8e78ce; background: #242033; }
+    .user-row-name { min-width: 0; overflow-wrap: anywhere; font-size: 11px; font-weight: 750; }
+    .user-row-meta { flex: 0 0 auto; color: var(--muted); font-size: 9px; }
+    .user-detail { min-height: 280px; }
+    .user-detail-empty,.empty { color: var(--muted); font-size: 11px; line-height: 1.6; }
+    .detail-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    .detail-header h3 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+    .badge { display: inline-flex; align-items: center; padding: 5px 8px; border: 1px solid #403a53; border-radius: 99px; background: #282337; color: #d8caff; font-size: 9px; font-weight: 800; white-space: nowrap; }
+    .badge.online { border-color: #335b47; background: #1d3329; color: #8be0b0; }
+    .detail-meta { display: grid; gap: 8px; margin: 0 0 18px; color: #c3c6d1; font-size: 10px; overflow-wrap: anywhere; }
+    .detail-meta strong { color: #f3f5fa; }
+    .role-form { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 10px; padding-top: 15px; border-top: 1px solid #ffffff12; }
+    .role-form label { min-width: 0; }
+    .moderation-form { display: grid; gap: 10px; padding-top: 15px; margin-top: 15px; border-top: 1px solid #ffffff12; }
+    .moderation-form label { display: grid; gap: 6px; color: #c6c9d4; font-size: 10px; font-weight: 750; }
+    .moderation-form textarea { min-height: 72px; resize: vertical; }
+    .moderation-history { margin-top: 18px; padding-top: 15px; border-top: 1px solid #ffffff12; }
+    .moderation-history h4 { margin: 0 0 8px; font-size: 11px; }
+    .moderation-item { padding: 7px 0; color: #d0d2dc; font-size: 10px; }
+    .moderation-item small { display: block; margin-top: 3px; color: var(--muted); font-size: 9px; }
+    .primary-button,.secondary-button,.danger-button { min-height: 38px; padding: 0 13px; border: 1px solid transparent; border-radius: 9px; font-size: 10px; font-weight: 800; cursor: pointer; }
+    .primary-button { background: var(--purple); color: #241a3b; }
+    .secondary-button { border-color: #51466a; background: #302740; color: #e8dfff; }
+    .danger-button { border-color: #7e4551; background: #522b35; color: #ffe4e8; }
+    button:disabled { opacity: .55; cursor: default; }
+    .history { margin-top: 19px; padding-top: 15px; border-top: 1px solid #ffffff12; }
+    .history h4 { margin: 0 0 8px; font-size: 11px; }
+    .history-item { padding: 7px 0; color: #d0d2dc; font-size: 10px; }
+    .history-item small { display: block; margin-top: 3px; color: var(--muted); font-size: 9px; }
+    .catalog-layout { display: grid; grid-template-columns: minmax(250px,.85fr) minmax(0,1.35fr); gap: 15px; }
+    .form-grid { display: grid; gap: 10px; }
+    .form-grid label { display: grid; gap: 6px; color: #c6c9d4; font-size: 10px; font-weight: 750; }
+    .check-label { display: flex !important; align-items: center; gap: 8px !important; }
+    .check-label input { width: auto; }
+    .game-list { display: grid; }
+    .game-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #ffffff10; }
+    .game-row:last-child { border: 0; }
+    .game-row strong { display: block; font-size: 11px; }
+    .game-row small { display: block; margin-top: 4px; color: var(--muted); font-size: 9px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 7px; }
+    .actions button { min-height: 32px; padding: 0 9px; font-size: 9px; }
+    @media(max-width:780px) { .stats { grid-template-columns: repeat(2,minmax(0,1fr)); } .dashboard-grid,.users-layout,.catalog-layout { grid-template-columns: 1fr; } }
+    @media(max-width:460px) { main { padding: 22px 12px 40px; } header { padding-inline: 14px; } .intro { align-items: flex-start; flex-direction: column; } .role-form { grid-template-columns: 1fr; } .stats { gap: 8px; } .stat { min-height: 78px; padding: 12px; } .stat strong { font-size: 20px; } .game-row { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
-<header><strong>Playground — Administration</strong><a href="/home.html">← Retour au catalogue</a></header>
-<main>
-  <h1>Catalogue des jeux</h1>
-  <div class="layout">
-    <section class="card">
-      <h2 id="formTitle">Créer un jeu</h2>
-      <form id="gameForm">
-        <input id="gameId" name="id" placeholder="Identifiant (optionnel)" />
-        <input id="gameName" name="name" placeholder="Nom" required />
-        <input id="gameCategory" name="category" placeholder="Catégorie" />
-        <input id="gameEmoji" name="emoji" placeholder="Emoji" maxlength="8" />
-        <textarea id="gameDescription" name="description" placeholder="Description"></textarea>
-        <label><input id="gamePublished" name="published" type="checkbox" /> Publié</label>
-        <button type="submit" id="saveButton">Créer</button>
-      </form>
+  <header>
+    <a class="brand" href="/home.html"><span class="brand-mark">P</span><span>Playground — Administration</span></a>
+    <a href="/home.html">← Retour au catalogue</a>
+  </header>
+  <main>
+    <div class="intro">
+      <div><p class="eyebrow">Espace sécurisé</p><h1>Administration</h1><p>Comptes, rôles et outils de la plateforme.</p></div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Rubriques d’administration">
+      <button class="tab" id="dashboardTab" type="button" role="tab" aria-selected="true" aria-controls="dashboardView" data-view="dashboardView">Vue d’ensemble</button>
+      <button class="tab" id="usersTab" type="button" role="tab" aria-selected="false" aria-controls="usersView" data-view="usersView">Utilisateurs et rôles</button>
+      <button class="tab" id="gamesTab" type="button" role="tab" aria-selected="false" aria-controls="gamesView" data-view="gamesView">Catalogue des jeux</button>
+    </nav>
+    <p class="notice" id="notice" role="status" aria-live="polite"></p>
+    <section class="view" id="dashboardView" role="tabpanel" aria-labelledby="dashboardTab">
+      <div class="stats">
+        <article class="stat"><strong id="accountCount">—</strong><span>COMPTES</span></article>
+        <article class="stat"><strong id="onlineCount">—</strong><span>JOUEURS CONNECTÉS</span></article>
+        <article class="stat"><strong id="moderatorCount">—</strong><span>MODÉRATEURS</span></article>
+        <article class="stat"><strong id="adminCount">—</strong><span>ADMINISTRATEURS</span></article>
+      </div>
+      <div class="dashboard-grid">
+        <section class="card"><h2>Administrateur principal</h2><div class="primary-info" id="primaryAdmin">Chargement…</div></section>
+        <section class="card"><h2>Changements de rôles récents</h2><div class="audit-list" id="recentChanges"><span class="empty">Chargement…</span></div></section>
+      </div>
     </section>
-    <section class="card"><h2>Jeux</h2><div id="games"></div></section>
-  </div>
-</main>
-<script>
-  let editingId = null;
-  async function api(url, options = {}) {
-    const response = await fetch(url, { credentials:'same-origin', cache:'no-store', ...options });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'Erreur serveur');
-    return data;
-  }
-  async function load() {
-    try {
-      const { games } = await api('/api/admin/games');
-      const container = document.querySelector('#games');
-      container.replaceChildren();
-      for (const game of games) {
-        const item = document.createElement('div'); item.className = 'game';
-        item.innerHTML = `<div><strong>${game.emoji || '🎮'} ${game.name}</strong><small>${game.category || 'Autre'} — ${game.published ? 'Publié' : 'Brouillon'}</small></div><div class="actions"><button type="button" data-edit="${game.id}">Modifier</button><button type="button" class="danger" data-delete="${game.id}">Supprimer</button></div>`;
-        container.append(item);
+    <section class="view" id="usersView" role="tabpanel" aria-labelledby="usersTab" hidden>
+      <div class="users-layout">
+        <section class="card">
+          <label class="search-label" for="userSearch">Rechercher un joueur</label>
+          <input id="userSearch" type="search" autocomplete="off" placeholder="Pseudo…" />
+          <div class="user-list" id="userList" aria-live="polite"><span class="empty">Chargement des comptes…</span></div>
+        </section>
+        <section class="card user-detail" id="userDetail" aria-live="polite">
+          <p class="user-detail-empty">Sélectionne un compte pour consulter son profil et gérer son rôle.</p>
+        </section>
+      </div>
+    </section>
+    <section class="view" id="gamesView" role="tabpanel" aria-labelledby="gamesTab" hidden>
+      <div class="catalog-layout">
+        <section class="card">
+          <h2 id="formTitle">Créer un jeu</h2>
+          <form id="gameForm" class="form-grid">
+            <label>Identifiant (optionnel)<input id="gameId" name="id" /></label>
+            <label>Nom<input id="gameName" name="name" required /></label>
+            <label>Catégorie<input id="gameCategory" name="category" /></label>
+            <label>Emoji<input id="gameEmoji" name="emoji" maxlength="8" /></label>
+            <label>Description<textarea id="gameDescription" name="description"></textarea></label>
+            <label class="check-label"><input id="gamePublished" name="published" type="checkbox" /> Publié</label>
+            <button type="submit" class="primary-button" id="saveButton">Créer</button>
+          </form>
+        </section>
+        <section class="card"><h2>Jeux</h2><div class="game-list" id="games"></div></section>
+      </div>
+    </section>
+  </main>
+  <script>
+    const notice = document.querySelector('#notice');
+    let dashboard = null;
+    let users = [];
+    let selectedUser = null;
+    let editingId = null;
+    let searchTimer = null;
+    const roleLabels = { player: 'Joueur', moderator: 'Modérateur', admin: 'Administrateur' };
+    function showNotice(message = '', success = false) {
+      notice.textContent = message;
+      notice.classList.toggle('success', success);
+    }
+    async function api(url, options = {}) {
+      const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', ...options });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'La demande a échoué.');
+      return data;
+    }
+    function formatDate(value) {
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? 'Date inconnue' : date.toLocaleString('fr-FR');
+    }
+    function renderRoleHistory(history) {
+      const list = document.createElement('div');
+      list.className = 'history';
+      const heading = document.createElement('h4');
+      heading.textContent = 'Historique des rôles';
+      list.append(heading);
+      if (!history.length) {
+        const empty = document.createElement('p');
+        empty.className = 'empty';
+        empty.textContent = 'Aucun changement de rôle enregistré.';
+        list.append(empty);
+        return list;
       }
-    } catch (error) { document.querySelector('#games').textContent = error.message; }
-  }
-  document.querySelector('#gameForm').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const body = {
-      id: document.querySelector('#gameId').value,
-      name: document.querySelector('#gameName').value,
-      category: document.querySelector('#gameCategory').value,
-      emoji: document.querySelector('#gameEmoji').value,
-      description: document.querySelector('#gameDescription').value,
-      published: document.querySelector('#gamePublished').checked,
-    };
-    try {
-      if (editingId) await api(`/api/admin/games/${encodeURIComponent(editingId)}`, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
-      else await api('/api/admin/games', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
-      editingId = null;
-      event.currentTarget.reset();
-      document.querySelector('#formTitle').textContent = 'Créer un jeu';
-      document.querySelector('#saveButton').textContent = 'Créer';
-      load();
-    } catch (error) { alert(error.message); }
-  });
-  document.querySelector('#games').addEventListener('click', async (event) => {
-    const edit = event.target.closest('[data-edit]');
-    if (edit) {
-      const { games } = await api('/api/admin/games');
-      const game = games.find((entry) => entry.id === edit.dataset.edit);
-      if (!game) return;
-      editingId = game.id;
-      document.querySelector('#gameId').value = game.id;
-      document.querySelector('#gameName').value = game.name;
-      document.querySelector('#gameCategory').value = game.category || '';
-      document.querySelector('#gameEmoji').value = game.emoji || '';
-      document.querySelector('#gameDescription').value = game.description || '';
-      document.querySelector('#gamePublished').checked = game.published !== false;
-      document.querySelector('#formTitle').textContent = 'Modifier le jeu';
-      document.querySelector('#saveButton').textContent = 'Enregistrer';
+      [...history].reverse().forEach((change) => {
+        const item = document.createElement('div');
+        item.className = 'history-item';
+        item.textContent = `${roleLabels[change.previousRole] || change.previousRole} → ${roleLabels[change.newRole] || change.newRole}`;
+        const details = document.createElement('small');
+        details.textContent = `Par @${change.actorUsername} · ${formatDate(change.createdAt)}`;
+        item.append(details);
+        list.append(item);
+      });
+      return list;
     }
-    const remove = event.target.closest('[data-delete]');
-    if (remove && confirm('Supprimer ce jeu ?')) {
-      await api(`/api/admin/games/${encodeURIComponent(remove.dataset.delete)}`, { method:'DELETE' });
-      load();
+    function renderModerationHistory(history) {
+      const list = document.createElement('div');
+      list.className = 'moderation-history';
+      const heading = document.createElement('h4');
+      heading.textContent = 'Historique des sanctions';
+      list.append(heading);
+      if (!history.length) {
+        const empty = document.createElement('p');
+        empty.className = 'empty';
+        empty.textContent = 'Aucune sanction enregistrée.';
+        list.append(empty);
+        return list;
+      }
+      [...history].reverse().forEach((entry) => {
+        const item = document.createElement('div');
+        item.className = 'moderation-item';
+        item.textContent = entry.action === 'ban' ? 'Bannissement appliqué' : 'Bannissement levé';
+        if (entry.reason) item.append(document.createTextNode(` — ${entry.reason}`));
+        const details = document.createElement('small');
+        const duration = entry.action !== 'ban'
+          ? ''
+          : entry.until ? `jusqu’au ${formatDate(entry.until)}` : 'définitif';
+        details.textContent = `Par @${entry.actorUsername} · ${formatDate(entry.createdAt)}${duration ? ` · ${duration}` : ''}`;
+        item.append(details);
+        list.append(item);
+      });
+      return list;
     }
-  });
-  load();
-</script>
+    function renderSelectedUser() {
+      const panel = document.querySelector('#userDetail');
+      panel.replaceChildren();
+      if (!selectedUser) {
+        const empty = document.createElement('p');
+        empty.className = 'user-detail-empty';
+        empty.textContent = 'Sélectionne un compte pour consulter son profil et gérer son rôle.';
+        panel.append(empty);
+        return;
+      }
+      const header = document.createElement('div');
+      header.className = 'detail-header';
+      const title = document.createElement('h3');
+      title.textContent = `@${selectedUser.username}`;
+      const badge = document.createElement('span');
+      badge.className = `badge${selectedUser.isOnline ? ' online' : ''}`;
+      badge.textContent = selectedUser.isOnline ? 'En ligne' : 'Hors ligne';
+      header.append(title, badge);
+      const meta = document.createElement('div');
+      meta.className = 'detail-meta';
+      const idLine = document.createElement('div');
+      idLine.innerHTML = '<strong>ID du compte :</strong> ';
+      const idValue = document.createElement('span');
+      idValue.textContent = selectedUser.id;
+      idLine.append(idValue);
+      const roleLine = document.createElement('div');
+      roleLine.innerHTML = '<strong>Rôle actuel :</strong> ';
+      const roleValue = document.createElement('span');
+      roleValue.textContent = roleLabels[selectedUser.role] || selectedUser.role;
+      roleLine.append(roleValue);
+      const statusLine = document.createElement('div');
+      statusLine.innerHTML = `<strong>État du compte :</strong> ${selectedUser.accountStatus === 'banned' ? 'Banni' : 'Actif'}`;
+      const createdLine = document.createElement('div');
+      createdLine.innerHTML = '<strong>Créé le :</strong> ';
+      const createdValue = document.createElement('span');
+      createdValue.textContent = formatDate(selectedUser.createdAt);
+      createdLine.append(createdValue);
+      const profileLink = document.createElement('a');
+      profileLink.href = `/profile.html?id=${encodeURIComponent(selectedUser.id)}`;
+      profileLink.textContent = 'Ouvrir le profil public';
+      meta.append(idLine, roleLine, statusLine, createdLine, profileLink);
+      const primaryNotice = document.createElement('p');
+      primaryNotice.className = 'empty';
+      if (selectedUser.isPrimaryAdmin) primaryNotice.textContent = 'Ce compte est l’administrateur principal et ne peut pas être rétrogradé.';
+      const form = document.createElement('form');
+      form.className = 'role-form';
+      const label = document.createElement('label');
+      label.className = 'field-label';
+      label.textContent = 'Attribuer un rôle';
+      const select = document.createElement('select');
+      select.id = 'selectedRole';
+      select.setAttribute('aria-label', 'Attribuer un rôle');
+      for (const [value, name] of Object.entries(roleLabels)) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = name;
+        option.disabled = value === 'admin' && !dashboard?.viewerIsPrimaryAdmin;
+        select.append(option);
+      }
+      select.value = selectedUser.role;
+      select.disabled = selectedUser.isPrimaryAdmin;
+      label.append(select);
+      const save = document.createElement('button');
+      save.className = 'primary-button';
+      save.type = 'submit';
+      save.textContent = 'Enregistrer le rôle';
+      save.disabled = selectedUser.isPrimaryAdmin;
+      form.append(label, save);
+      form.addEventListener('submit', saveUserRole);
+      panel.append(header, meta);
+      if (primaryNotice.textContent) panel.append(primaryNotice);
+      panel.append(form, renderRoleHistory(selectedUser.roleHistory || []));
+      if (selectedUser.accountStatus === 'banned' && selectedUser.activeBan) {
+        const banDetails = document.createElement('p');
+        banDetails.className = 'empty';
+        banDetails.textContent = selectedUser.activeBan.until
+          ? `Banni jusqu’au ${formatDate(selectedUser.activeBan.until)}.${selectedUser.activeBan.reason ? ` Motif : ${selectedUser.activeBan.reason}` : ''}`
+          : `Banni définitivement.${selectedUser.activeBan.reason ? ` Motif : ${selectedUser.activeBan.reason}` : ''}`;
+        panel.append(banDetails);
+      }
+      if (selectedUser.role !== 'admin' && !selectedUser.isPrimaryAdmin) {
+        const moderationForm = document.createElement('form');
+        moderationForm.className = 'moderation-form';
+        if (selectedUser.accountStatus === 'banned') {
+          const unban = document.createElement('button');
+          unban.className = 'secondary-button';
+          unban.type = 'button';
+          unban.textContent = 'Lever le bannissement';
+          unban.addEventListener('click', unbanUser);
+          moderationForm.append(unban);
+        } else {
+          const durationLabel = document.createElement('label');
+          durationLabel.textContent = 'Durée du bannissement';
+          const duration = document.createElement('select');
+          duration.id = 'banDuration';
+          for (const [value, text] of [
+            ['1h', '1 heure'],
+            ['24h', '24 heures'],
+            ['7d', '7 jours'],
+            ['30d', '30 jours'],
+            ['permanent', 'Définitif'],
+          ]) {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = text;
+            duration.append(option);
+          }
+          durationLabel.append(duration);
+          const reasonLabel = document.createElement('label');
+          reasonLabel.textContent = 'Motif (facultatif, 240 caractères max.)';
+          const reason = document.createElement('textarea');
+          reason.id = 'banReason';
+          reason.maxLength = 240;
+          reasonLabel.append(reason);
+          const ban = document.createElement('button');
+          ban.className = 'danger-button';
+          ban.type = 'submit';
+          ban.textContent = 'Bannir ce joueur';
+          moderationForm.append(durationLabel, reasonLabel, ban);
+          moderationForm.addEventListener('submit', saveUserBan);
+        }
+        panel.append(moderationForm);
+      }
+      panel.append(renderModerationHistory(selectedUser.moderationHistory || []));
+    }
+    function renderUserList() {
+      const list = document.querySelector('#userList');
+      list.replaceChildren();
+      if (!users.length) {
+        const empty = document.createElement('span');
+        empty.className = 'empty';
+        empty.textContent = 'Aucun compte ne correspond à cette recherche.';
+        list.append(empty);
+        return;
+      }
+      users.forEach((user) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'user-row';
+        row.dataset.userId = user.id;
+        row.setAttribute('aria-pressed', String(selectedUser?.id === user.id));
+        const name = document.createElement('span');
+        name.className = 'user-row-name';
+        name.textContent = `@${user.username}${user.isPrimaryAdmin ? ' · Principal' : ''}`;
+        const role = document.createElement('span');
+        role.className = 'user-row-meta';
+        role.textContent = roleLabels[user.role] || user.role;
+        row.append(name, role);
+        row.addEventListener('click', () => selectUser(user.id));
+        list.append(row);
+      });
+    }
+    async function loadUsers(query = '') {
+      try {
+        const result = await api(`/api/admin/users?q=${encodeURIComponent(query)}`);
+        users = result.users;
+        if (selectedUser) selectedUser = users.find((user) => user.id === selectedUser.id) || null;
+        renderUserList();
+        renderSelectedUser();
+      } catch (error) {
+        document.querySelector('#userList').textContent = error.message;
+      }
+    }
+    async function selectUser(id) {
+      try {
+        const result = await api(`/api/admin/users/${encodeURIComponent(id)}`);
+        selectedUser = result.user;
+        renderUserList();
+        renderSelectedUser();
+        showNotice();
+      } catch (error) {
+        showNotice(error.message);
+      }
+    }
+    async function saveUserRole(event) {
+      event.preventDefault();
+      const select = document.querySelector('#selectedRole');
+      const role = select.value;
+      if (!selectedUser || role === selectedUser.role) return;
+      const username = selectedUser.username;
+      const targetId = selectedUser.id;
+      if (!window.confirm(`Confirmer le changement de rôle de @${username} vers « ${roleLabels[role]} » ?`)) return;
+      const button = event.currentTarget.querySelector('button[type="submit"]');
+      button.disabled = true;
+      try {
+        const result = await api(`/api/admin/users/${encodeURIComponent(targetId)}/role`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ role }),
+        });
+        selectedUser = result.user;
+        await Promise.all([loadUsers(document.querySelector('#userSearch').value.trim()), loadDashboard()]);
+        await selectUser(targetId);
+        showNotice(result.changed ? `Rôle de @${username} mis à jour.` : 'Aucun changement nécessaire.', true);
+      } catch (error) {
+        showNotice(error.message);
+        button.disabled = false;
+      }
+    }
+    async function saveUserBan(event) {
+      event.preventDefault();
+      if (!selectedUser) return;
+      const targetId = selectedUser.id;
+      const username = selectedUser.username;
+      const duration = document.querySelector('#banDuration').value;
+      const reason = document.querySelector('#banReason').value.trim();
+      if (!window.confirm(`Bannir @${username} ${duration === 'permanent' ? 'définitivement' : `pendant ${duration}`} ?`)) return;
+      const button = event.currentTarget.querySelector('button[type="submit"]');
+      button.disabled = true;
+      try {
+        const result = await api(`/api/admin/users/${encodeURIComponent(targetId)}/ban`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ duration, reason }),
+        });
+        await loadUsers(document.querySelector('#userSearch').value.trim());
+        await selectUser(targetId);
+        showNotice(result.message, true);
+      } catch (error) {
+        showNotice(error.message);
+        button.disabled = false;
+      }
+    }
+    async function unbanUser() {
+      if (!selectedUser) return;
+      const targetId = selectedUser.id;
+      const username = selectedUser.username;
+      if (!window.confirm(`Lever le bannissement de @${username} ?`)) return;
+      try {
+        const result = await api(`/api/admin/users/${encodeURIComponent(targetId)}/unban`, { method: 'POST' });
+        await loadUsers(document.querySelector('#userSearch').value.trim());
+        await selectUser(targetId);
+        showNotice(result.message, true);
+      } catch (error) {
+        showNotice(error.message);
+      }
+    }
+    async function loadDashboard() {
+      try {
+        dashboard = await api('/api/admin/summary');
+        document.querySelector('#accountCount').textContent = dashboard.accountsCount;
+        document.querySelector('#onlineCount').textContent = dashboard.onlineCount;
+        document.querySelector('#moderatorCount').textContent = dashboard.moderatorsCount;
+        document.querySelector('#adminCount').textContent = dashboard.adminsCount;
+        if (selectedUser) renderSelectedUser();
+        const primary = document.querySelector('#primaryAdmin');
+        primary.textContent = dashboard.primaryAdmin
+          ? `@${dashboard.primaryAdmin.username} — compte principal protégé.`
+          : 'Aucun administrateur principal n’est configuré.';
+        const recent = document.querySelector('#recentChanges');
+        recent.replaceChildren();
+        if (!dashboard.recentRoleChanges.length) {
+          const empty = document.createElement('span');
+          empty.className = 'empty';
+          empty.textContent = 'Aucun changement de rôle enregistré.';
+          recent.append(empty);
+          return;
+        }
+        dashboard.recentRoleChanges.forEach((change) => {
+          const item = document.createElement('div');
+          item.className = 'audit-row';
+          const description = document.createElement('span');
+          description.textContent = `@${change.targetUsername} : ${roleLabels[change.previousRole]} → ${roleLabels[change.newRole]}`;
+          const details = document.createElement('small');
+          details.textContent = `Par @${change.actorUsername} · ${formatDate(change.createdAt)}`;
+          description.append(details);
+          const link = document.createElement('a');
+          link.href = `/profile.html?id=${encodeURIComponent(change.targetId)}`;
+          link.textContent = 'Profil';
+          item.append(description, link);
+          recent.append(item);
+        });
+      } catch (error) {
+        showNotice(error.message);
+      }
+    }
+    function switchView(viewId) {
+      document.querySelectorAll('.view').forEach((view) => { view.hidden = view.id !== viewId; });
+      document.querySelectorAll('.tab').forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.view === viewId)));
+      showNotice();
+      if (viewId === 'usersView') loadUsers(document.querySelector('#userSearch').value.trim());
+      if (viewId === 'gamesView') loadGames();
+    }
+    document.querySelector('.tabs').addEventListener('click', (event) => {
+      const tab = event.target.closest('[data-view]');
+      if (tab) switchView(tab.dataset.view);
+    });
+    document.querySelector('#userSearch').addEventListener('input', (event) => {
+      clearTimeout(searchTimer);
+      const query = event.target.value.trim();
+      searchTimer = setTimeout(() => loadUsers(query), 180);
+    });
+
+    async function loadGames() {
+      try {
+        const { games } = await api('/api/admin/games');
+        const container = document.querySelector('#games');
+        container.replaceChildren();
+        for (const game of games) {
+          const item = document.createElement('div');
+          item.className = 'game-row';
+          const details = document.createElement('div');
+          const title = document.createElement('strong');
+          title.textContent = `${game.emoji || '🎮'} ${game.name}`;
+          const meta = document.createElement('small');
+          meta.textContent = `${game.category || 'Autre'} — ${game.published ? 'Publié' : 'Brouillon'}`;
+          details.append(title, meta);
+          const actions = document.createElement('div');
+          actions.className = 'actions';
+          const edit = document.createElement('button');
+          edit.type = 'button';
+          edit.className = 'secondary-button';
+          edit.dataset.edit = game.id;
+          edit.textContent = 'Modifier';
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.className = 'danger-button';
+          remove.dataset.delete = game.id;
+          remove.textContent = 'Supprimer';
+          actions.append(edit, remove);
+          item.append(details, actions);
+          container.append(item);
+        }
+      } catch (error) {
+        document.querySelector('#games').textContent = error.message;
+      }
+    }
+    document.querySelector('#gameForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const body = {
+        id: document.querySelector('#gameId').value,
+        name: document.querySelector('#gameName').value,
+        category: document.querySelector('#gameCategory').value,
+        emoji: document.querySelector('#gameEmoji').value,
+        description: document.querySelector('#gameDescription').value,
+        published: document.querySelector('#gamePublished').checked,
+      };
+      try {
+        if (editingId) {
+          await api(`/api/admin/games/${encodeURIComponent(editingId)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        } else {
+          await api('/api/admin/games', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        }
+        editingId = null;
+        event.currentTarget.reset();
+        document.querySelector('#formTitle').textContent = 'Créer un jeu';
+        document.querySelector('#saveButton').textContent = 'Créer';
+        showNotice('Catalogue enregistré.', true);
+        await loadGames();
+      } catch (error) {
+        showNotice(error.message);
+      }
+    });
+    document.querySelector('#games').addEventListener('click', async (event) => {
+      const edit = event.target.closest('[data-edit]');
+      if (edit) {
+        try {
+          const { games } = await api('/api/admin/games');
+          const game = games.find((entry) => entry.id === edit.dataset.edit);
+          if (!game) return;
+          editingId = game.id;
+          document.querySelector('#gameId').value = game.id;
+          document.querySelector('#gameName').value = game.name;
+          document.querySelector('#gameCategory').value = game.category || '';
+          document.querySelector('#gameEmoji').value = game.emoji || '';
+          document.querySelector('#gameDescription').value = game.description || '';
+          document.querySelector('#gamePublished').checked = game.published !== false;
+          document.querySelector('#formTitle').textContent = 'Modifier le jeu';
+          document.querySelector('#saveButton').textContent = 'Enregistrer';
+        } catch (error) {
+          showNotice(error.message);
+        }
+      }
+      const remove = event.target.closest('[data-delete]');
+      if (remove && window.confirm('Supprimer ce jeu ?')) {
+        try {
+          await api(`/api/admin/games/${encodeURIComponent(remove.dataset.delete)}`, { method: 'DELETE' });
+          showNotice('Jeu supprimé.', true);
+          await loadGames();
+        } catch (error) {
+          showNotice(error.message);
+        }
+      }
+    });
+    loadDashboard();
+  </script>
 </body>
 </html>

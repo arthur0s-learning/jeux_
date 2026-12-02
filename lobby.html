@@ -43,6 +43,7 @@
     .side-label { margin: 0 0 10px 12px; color: #70768a; font-size: 10px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
     .side-nav { display: grid; gap: 5px; }
     .nav-button { display: flex; width: 100%; height: 42px; align-items: center; gap: 12px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: #a6aabb; text-align: left; font-size: 13px; font-weight: 650; transition: .16s ease; }
+    .nav-button[hidden] { display: none; }
     .nav-button:hover { background: #20232f; color: white; }
     .nav-button.active { background: #282337; color: #d9caff; }
     .nav-icon { display: grid; width: 21px; place-items: center; color: #aeb3c3; font-size: 16px; }
@@ -307,6 +308,17 @@
       target.textContent = message;
       target.classList.toggle('success', isSuccess);
     }
+    function postAuthDestination() {
+      const returnTo = new URLSearchParams(location.search).get('returnTo');
+      if (!returnTo || !(returnTo === '/profile.html' || returnTo.startsWith('/profile.html?') || returnTo.startsWith('/profile.html#'))) {
+        return '/home.html';
+      }
+      const destination = new URL(returnTo, location.origin);
+      if (destination.origin === location.origin && destination.pathname === '/profile.html') {
+        return `${destination.pathname}${destination.search}${destination.hash}`;
+      }
+      return '/home.html';
+    }
     function setSignedInUser(user) {
       signedInUser = user;
       const name = user?.username || '';
@@ -359,7 +371,7 @@
         setSignedInUser(result.user);
         authDialog.close();
         form.reset();
-        window.location.replace('/home.html');
+        window.location.replace(postAuthDestination());
       } catch (error) {
         const message = error instanceof TypeError
           ? 'Impossible de joindre le serveur. Lance « npm run dev » dans le dossier du projet, puis ouvre l’adresse affichée dans le terminal.'

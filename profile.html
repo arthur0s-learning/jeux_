@@ -9,7 +9,7 @@
     :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #f3f5fa; background: #11131c; --muted: #9298aa; --purple: #b7a0ff; }
     * { box-sizing: border-box; }
     body { min-width: 320px; min-height: 100vh; margin: 0; background: radial-gradient(ellipse at 75% 4%,#302548 0,transparent 33%),#11131c; }
-    button,a { font: inherit; }
+    button,a,textarea { font: inherit; }
     .topbar { display: flex; height: 66px; align-items: center; justify-content: space-between; padding: 0 25px; border-bottom: 1px solid #ffffff12; background: #11131ccc; }
     .brand,.back { color: #f3f5fa; text-decoration: none; font-size: 12px; font-weight: 750; }
     .brand-mark { display: inline-grid; width: 33px; height: 33px; margin-right: 8px; place-items: center; border-radius: 10px; background: linear-gradient(145deg,#c8b3ff,#8062e8); color: #251b3b; }
@@ -18,34 +18,60 @@
     .avatar-wrap { display: grid; min-height: 290px; place-items: center; overflow: hidden; background: radial-gradient(circle at 50% 30%,#5b5776,#252638 72%); }
     .avatar-frame { width: 175px; height: 245px; overflow: hidden; }
     .avatar-frame iframe { width: 100%; height: 100%; border: 0; background: transparent; }
-    .profile-info { padding: clamp(22px,5vw,43px); }
+    .profile-info { min-width: 0; padding: clamp(22px,5vw,43px); }
     .eyebrow { margin: 0 0 8px; color: #bea8ff; font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
-    h1 { margin: 0; font-size: clamp(30px,5vw,45px); letter-spacing: -.06em; }
-    .joined { margin: 8px 0 19px; color: var(--muted); font-size: 12px; }
+    h1 { margin: 0; font-size: clamp(30px,5vw,45px); letter-spacing: -.06em; overflow-wrap: anywhere; }
+    .joined { margin: 8px 0 17px; color: var(--muted); font-size: 12px; }
+    .friends-preview { margin: 0 0 19px; }
+    .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+    .section-heading h2 { margin: 0; font-size: 13px; }
+    .text-button { padding: 4px 0; border: 0; background: transparent; color: #c5b4ff; font-size: 10px; font-weight: 750; cursor: pointer; }
+    .friend-list { display: flex; flex-wrap: wrap; gap: 9px; }
+    .friend-card { display: flex; min-width: 135px; align-items: center; gap: 8px; padding: 7px 10px 7px 7px; border: 1px solid #343443; border-radius: 11px; background: #141620; color: #f3f5fa; text-decoration: none; }
+    .friend-card:hover,.friend-card:focus-visible { border-color: #8d78ce; }
+    .friend-avatar { width: 36px; height: 43px; flex: 0 0 auto; overflow: hidden; border-radius: 8px; background: #242638; }
+    .friend-avatar iframe { width: 72px; height: 105px; margin: -1px 0 0 -18px; border: 0; pointer-events: none; }
+    .friend-name { display: block; font-size: 10px; font-weight: 750; }
+    .friend-presence { display: block; margin-top: 4px; color: var(--muted); font-size: 9px; }
+    .friend-presence.online { color: #8be0b0; }
     .status { display: inline-flex; align-items: center; gap: 7px; color: #9aa1b1; font-size: 11px; }
     .status::before { width: 7px; height: 7px; border-radius: 50%; background: #747b8f; content: ""; }
     .status.online::before { background: #77dc9c; box-shadow: 0 0 10px #77dc9c; }
-    .stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; margin-top: 21px; }
-    .stat { min-height: 72px; padding: 13px; border: 1px solid #303341; border-radius: 12px; background: #141620; }
+    .stats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; margin-top: 17px; }
+    .stat { min-height: 67px; padding: 12px; border: 1px solid #303341; border-radius: 12px; background: #141620; }
     .stat strong { display: block; font-size: 18px; }
     .stat span { color: var(--muted); font-size: 9px; }
-    .actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 21px; }
-    .action { min-height: 38px; padding: 0 13px; border: 1px solid #51466a; border-radius: 10px; background: #302740; color: #e8dfff; font-size: 11px; font-weight: 750; text-decoration: none; }
+    .actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 17px; }
+    .action { min-height: 38px; padding: 0 13px; border: 1px solid #51466a; border-radius: 10px; background: #302740; color: #e8dfff; font-size: 11px; font-weight: 750; text-decoration: none; cursor: pointer; }
     .action.primary { border-color: transparent; background: var(--purple); color: #241a3b; }
     .action:disabled { opacity: .6; cursor: default; }
-    .lower { display: grid; grid-template-columns: minmax(0,1fr) 260px; gap: 15px; margin-top: 16px; }
-    .panel { padding: 18px; border: 1px solid #ffffff14; border-radius: 16px; background: #191c27; }
-    .panel h2 { margin: 0 0 12px; font-size: 14px; }
+    .panel { margin-top: 15px; padding: 20px; border: 1px solid #ffffff14; border-radius: 16px; background: #191c27; }
+    .panel h2 { margin: 0 0 12px; font-size: 15px; }
+    .bio-text { margin: 0; color: #d3d5df; font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .bio-form { margin-top: 16px; }
+    .bio-form label { display: block; margin-bottom: 7px; color: #c6c9d4; font-size: 11px; font-weight: 700; }
+    .bio-form textarea { display: block; width: 100%; min-height: 105px; resize: vertical; padding: 11px 12px; border: 1px solid #393b4a; border-radius: 10px; outline: none; background: #141620; color: #f3f5fa; font-size: 12px; line-height: 1.6; }
+    .bio-form textarea:focus { border-color: #a68eff; }
+    .bio-form textarea:invalid:not(:placeholder-shown) { border-color: #c47180; }
+    .bio-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+    .char-count,.empty { color: var(--muted); font-size: 10px; }
+    .share-grid { display: grid; grid-template-columns: minmax(0,1fr) 230px; align-items: center; gap: 22px; }
+    .share-copy { color: #b9bdca; font-size: 12px; line-height: 1.65; }
+    .share-link { display: block; overflow: hidden; margin: 12px 0; color: #b7a0ff; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+    .qr-area { display: grid; justify-items: center; gap: 8px; }
+    #qrCode { width: 180px; height: 180px; padding: 8px; border-radius: 12px; background: white; }
+    .qr-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+    .qr-actions .action { min-height: 33px; padding: 0 10px; font-size: 10px; }
     .favorite-list { display: flex; flex-wrap: wrap; gap: 8px; }
     .favorite-chip { padding: 8px 10px; border: 1px solid #373344; border-radius: 9px; background: #242130; color: #dfd4ff; font-size: 10px; text-decoration: none; }
-    .empty { color: var(--muted); font-size: 11px; line-height: 1.6; }
-    .share { text-align: center; }
-    #qrCode { width: 180px; height: 180px; padding: 8px; border-radius: 12px; background: white; }
-    .share-link { display: block; overflow: hidden; margin-top: 10px; color: #b7a0ff; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
     .message { min-height: 16px; margin: 12px 0 0; color: #f09aaa; font-size: 11px; }
     .message.success { color: #8be0b0; }
-    .privacy { margin-top: 12px; color: var(--muted); font-size: 10px; line-height: 1.6; }
-    @media (max-width: 680px) { main { padding: 20px 12px 38px; } .profile-card { grid-template-columns: 1fr; } .avatar-wrap { min-height: 215px; } .avatar-frame { height: 200px; } .profile-info { padding: 23px; } .lower { grid-template-columns: 1fr; } .share { display: grid; justify-items: center; } .stats { gap: 6px; } .stat { padding: 10px 8px; } }
+    .privacy { display: block; margin-top: 12px; color: var(--muted); font-size: 10px; line-height: 1.6; }
+    .qr-dialog { width: min(440px,calc(100% - 28px)); padding: 22px; border: 1px solid #ffffff24; border-radius: 18px; background: #191c27; color: #f3f5fa; text-align: center; }
+    .qr-dialog::backdrop { background: #05060bcc; }
+    .qr-dialog img { width: min(360px,100%); height: auto; padding: 10px; border-radius: 12px; background: #fff; }
+    .qr-dialog .action { display: block; margin: 14px auto 0; }
+    @media (max-width: 680px) { main { padding: 20px 12px 38px; } .profile-card { grid-template-columns: 1fr; } .avatar-wrap { min-height: 215px; } .avatar-frame { height: 200px; } .profile-info { padding: 23px; } .share-grid { grid-template-columns: 1fr; } .stats { gap: 6px; } .stat { padding: 10px 8px; } }
   </style>
 </head>
 <body>
@@ -56,31 +82,53 @@
       <div class="profile-info">
         <p class="eyebrow">Profil joueur</p><h1 id="username">Chargement…</h1>
         <p class="joined" id="joined"></p><span class="status" id="presence">Statut inconnu</span>
+        <section class="friends-preview" aria-labelledby="friendsHeading">
+          <div class="section-heading"><h2 id="friendsHeading">Amis <span id="friendsCount">—</span></h2><button class="text-button" id="toggleFriends" type="button" hidden>Voir tous les amis</button></div>
+          <div class="friend-list" id="friendList"></div>
+        </section>
         <div class="stats">
-          <div class="stat"><strong id="friendsCount">—</strong><span>AMIS</span></div>
           <div class="stat"><strong id="gamesPlayed">—</strong><span>PARTIES JOUÉES</span></div>
           <div class="stat" id="coinsStat" hidden><strong id="coinsCount">—</strong><span>PIÈCES</span></div>
         </div>
         <div class="actions">
           <button class="action primary" id="addFriend" type="button" hidden>Ajouter en ami</button>
           <a class="action" href="/shop.html">Boutique & inventaire</a>
-          <button class="action" id="copyLink" type="button">Copier le lien</button>
         </div>
         <label class="privacy" id="privacyOption" hidden><input id="showCoins" type="checkbox" /> Afficher mon solde de pièces sur mon profil public.</label>
-        <p class="message" id="message" role="status" aria-live="polite"></p>
       </div>
     </article>
-    <div class="lower">
-      <section class="panel"><h2>Jeux favoris</h2><div class="favorite-list" id="favorites"></div></section>
-      <aside class="panel share"><h2>Partager ce profil</h2><canvas id="qrCode" width="180" height="180" aria-label="QR code du profil"></canvas><a class="share-link" id="profileUrl" href="#"></a></aside>
-    </div>
+    <section class="panel" aria-labelledby="bioHeading">
+      <h2 id="bioHeading">Biographie</h2>
+      <p class="bio-text" id="bioText"></p>
+      <form class="bio-form" id="bioForm" hidden>
+        <label for="bioInput">Ma biographie</label>
+        <textarea id="bioInput" name="bio" maxlength="300" minlength="1" required placeholder="Présente-toi aux autres joueurs…"></textarea>
+        <div class="bio-controls"><span class="char-count"><span id="bioCount">0</span>/300</span><button class="action primary" id="saveBio" type="submit">Enregistrer</button></div>
+      </form>
+    </section>
+    <section class="panel" aria-labelledby="shareHeading">
+      <h2 id="shareHeading">Partager ce profil</h2>
+      <div class="share-grid">
+        <div><p class="share-copy">Partage ce lien ou ton QR code pour que tes amis te retrouvent et puissent t’envoyer une demande d’ami.</p><a class="share-link" id="profileUrl" href="#"></a><button class="action primary" id="copyLink" type="button">Copier le lien</button></div>
+        <div class="qr-area"><img id="qrCode" alt="QR code scannable du profil" width="180" height="180" /><div class="qr-actions"><button class="action" id="enlargeQr" type="button">Agrandir</button><a class="action" id="downloadQr" download="profil-playground.svg">Télécharger le QR code</a></div></div>
+      </div>
+    </section>
+    <section class="panel" aria-labelledby="favoritesHeading"><h2 id="favoritesHeading">Jeux favoris</h2><div class="favorite-list" id="favorites"></div></section>
+    <p class="message" id="message" role="status" aria-live="polite"></p>
   </main>
-  <script src="/qrcode.js"></script>
+  <dialog class="qr-dialog" id="qrDialog" aria-labelledby="qrDialogHeading">
+    <h2 id="qrDialogHeading">QR code du profil</h2><p class="share-copy">Scanne ce code pour ouvrir le profil.</p>
+    <img id="largeQr" alt="QR code du profil agrandi" width="360" height="360" />
+    <button class="action" id="closeQr" type="button">Fermer</button>
+  </dialog>
   <script>
     const message = document.querySelector('#message');
     const params = new URLSearchParams(location.search);
     const profileId = params.get('id');
+    const bioMaxLength = 300;
     let currentUser = null;
+    let profile = null;
+    let allFriendsVisible = false;
     function showMessage(text, success = false) {
       message.textContent = text;
       message.classList.toggle('success', success);
@@ -91,63 +139,190 @@
       if (!response.ok) throw new Error(result.error || 'La demande a échoué.');
       return result;
     }
+    function makeFriendCard(friend) {
+      const link = document.createElement('a');
+      link.className = 'friend-card';
+      link.href = `/profile.html?id=${encodeURIComponent(friend.id)}`;
+      const avatar = document.createElement('span');
+      avatar.className = 'friend-avatar';
+      const frame = document.createElement('iframe');
+      frame.src = `/character.html?avatar=1&user=${encodeURIComponent(friend.id)}`;
+      frame.title = `Avatar de @${friend.username}`;
+      frame.loading = 'lazy';
+      avatar.append(frame);
+      const details = document.createElement('span');
+      const name = document.createElement('span');
+      name.className = 'friend-name';
+      name.textContent = `@${friend.username}`;
+      const presence = document.createElement('span');
+      presence.className = `friend-presence${friend.isOnline ? ' online' : ''}`;
+      presence.textContent = friend.isOnline ? 'En ligne' : 'Hors ligne';
+      details.append(name, presence);
+      link.append(avatar, details);
+      return link;
+    }
+    function renderFriends() {
+      const friends = profile.friends || [];
+      document.querySelector('#friendsCount').textContent = friends.length;
+      const list = document.querySelector('#friendList');
+      list.replaceChildren();
+      const visibleFriends = allFriendsVisible ? friends : friends.slice(0, 6);
+      visibleFriends.forEach((friend) => list.append(makeFriendCard(friend)));
+      if (!friends.length) {
+        const empty = document.createElement('span');
+        empty.className = 'empty';
+        empty.textContent = 'Aucun ami pour le moment.';
+        list.append(empty);
+      }
+      const toggle = document.querySelector('#toggleFriends');
+      toggle.hidden = friends.length <= 6;
+      toggle.textContent = allFriendsVisible ? 'Réduire la liste' : `Voir les ${friends.length} amis`;
+    }
+    function renderFavorites(favorites) {
+      const list = document.querySelector('#favorites');
+      list.replaceChildren();
+      if (!favorites.length) {
+        const empty = document.createElement('span');
+        empty.className = 'empty';
+        empty.textContent = 'Aucun jeu favori public pour le moment.';
+        list.append(empty);
+        return;
+      }
+      favorites.forEach((game) => {
+        const link = document.createElement('a');
+        link.className = 'favorite-chip';
+        link.href = `/home.html?game=${encodeURIComponent(game.id)}`;
+        link.textContent = game.name;
+        list.append(link);
+      });
+    }
+    function updateFriendAction() {
+      const button = document.querySelector('#addFriend');
+      button.hidden = profile.friendshipStatus === 'self';
+      button.disabled = ['friends', 'outgoing_request'].includes(profile.friendshipStatus);
+      const labels = {
+        guest: 'Se connecter pour ajouter',
+        friends: 'Déjà ami',
+        outgoing_request: 'Demande envoyée',
+        incoming_request: 'Accepter la demande',
+        none: 'Ajouter en ami',
+      };
+      button.textContent = labels[profile.friendshipStatus] || labels.none;
+    }
     async function loadProfile() {
       if (!profileId) throw new Error('Ce lien de profil est incomplet.');
-      const [{ profile }, me] = await Promise.all([
+      const [{ profile: loadedProfile }, me] = await Promise.all([
         api(`/api/users/${encodeURIComponent(profileId)}`),
         api('/api/profile/me').catch(() => null),
       ]);
+      profile = loadedProfile;
       currentUser = me?.user || null;
-      const ownProfile = currentUser?.id === profile.id;
       document.querySelector('#username').textContent = `@${profile.username}`;
       document.querySelector('#joined').textContent = `Membre depuis le ${new Date(profile.createdAt).toLocaleDateString('fr-FR')}`;
       const presence = document.querySelector('#presence');
       presence.textContent = profile.isOnline ? 'En ligne' : 'Hors ligne';
       presence.classList.toggle('online', profile.isOnline);
-      document.querySelector('#friendsCount').textContent = profile.friendsCount;
       document.querySelector('#gamesPlayed').textContent = profile.stats.gamesPlayed;
       if (Object.hasOwn(profile, 'coins')) {
         document.querySelector('#coinsStat').hidden = false;
         document.querySelector('#coinsCount').textContent = profile.coins.toLocaleString('fr-FR');
       }
-      const addFriend = document.querySelector('#addFriend');
-      addFriend.hidden = ownProfile;
-      addFriend.textContent = me ? 'Ajouter en ami' : 'Connecte-toi pour ajouter';
-      addFriend.disabled = !me;
+      const ownProfile = currentUser?.id === profile.id;
       document.querySelector('#privacyOption').hidden = !ownProfile;
       if (ownProfile) document.querySelector('#showCoins').checked = me.profileSettings.showCoins;
-      const favoriteList = document.querySelector('#favorites');
-      favoriteList.innerHTML = profile.favorites.length
-        ? profile.favorites.map((game) => `<a class="favorite-chip" href="/home.html?game=${encodeURIComponent(game.id)}">${game.name}</a>`).join('')
-        : '<span class="empty">Aucun jeu favori public pour le moment.</span>';
+      renderFriends();
+      updateFriendAction();
+      document.querySelector('#avatarFrame').src = `/character.html?avatar=1&user=${encodeURIComponent(profile.id)}`;
+      const bio = profile.bio || '';
+      document.querySelector('#bioText').textContent = bio || 'Aucune biographie pour le moment.';
+      const bioForm = document.querySelector('#bioForm');
+      bioForm.hidden = !ownProfile;
+      document.querySelector('#bioInput').value = bio;
+      document.querySelector('#bioCount').textContent = bio.length;
+      renderFavorites(profile.favorites);
       const url = new URL(`/profile.html?id=${encodeURIComponent(profile.id)}`, location.origin).href;
       const shareLink = document.querySelector('#profileUrl');
       shareLink.href = url;
       shareLink.textContent = url;
-      QRCode.toCanvas(document.querySelector('#qrCode'), url, { width: 180, margin: 1, errorCorrectionLevel: 'M' });
-      document.querySelector('#avatarFrame').src = `/character.html?avatar=1&user=${encodeURIComponent(profile.id)}`;
-      addFriend.addEventListener('click', async () => {
-        addFriend.disabled = true;
-        try {
+      const qrUrl = new URL(`/api/users/${encodeURIComponent(profile.id)}/qrcode.svg`, location.origin);
+      qrUrl.searchParams.set('url', url);
+      document.querySelector('#qrCode').src = qrUrl.href;
+      document.querySelector('#largeQr').src = qrUrl.href;
+      document.querySelector('#downloadQr').href = qrUrl.href;
+    }
+    document.querySelector('#toggleFriends').addEventListener('click', () => {
+      allFriendsVisible = !allFriendsVisible;
+      renderFriends();
+    });
+    document.querySelector('#addFriend').addEventListener('click', async () => {
+      const button = document.querySelector('#addFriend');
+      if (profile.friendshipStatus === 'guest') {
+        const returnTo = `${location.pathname}${location.search}`;
+        location.href = `/?returnTo=${encodeURIComponent(returnTo)}`;
+        return;
+      }
+      button.disabled = true;
+      try {
+        if (profile.friendshipStatus === 'incoming_request') {
+          await api('/api/friends/respond', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: profile.id, accept: true }),
+          });
+          profile.friendshipStatus = 'friends';
+          showMessage('Demande acceptée : vous êtes maintenant amis.', true);
+        } else {
           await api('/api/friends', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ userId: profile.id }),
           });
-          addFriend.textContent = 'Demande envoyée';
+          profile.friendshipStatus = 'outgoing_request';
           showMessage('Demande d’ami envoyée.', true);
-        } catch (error) {
-          showMessage(error.message);
-          addFriend.disabled = false;
         }
-      });
-    }
-    document.querySelector('#copyLink').addEventListener('click', async () => {
+        updateFriendAction();
+      } catch (error) {
+        showMessage(error.message);
+        button.disabled = false;
+      }
+    });
+    document.querySelector('#bioInput').addEventListener('input', (event) => {
+      document.querySelector('#bioCount').textContent = event.target.value.length;
+    });
+    document.querySelector('#bioForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const input = document.querySelector('#bioInput');
+      if (!input.value.trim()) {
+        showMessage('La biographie ne peut pas être vide.');
+        input.focus();
+        return;
+      }
+      const button = document.querySelector('#saveBio');
+      button.disabled = true;
       try {
-        await navigator.clipboard.writeText(document.querySelector('#profileUrl').href);
+        const result = await api('/api/profile/bio', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bio: input.value }),
+        });
+        input.value = result.bio;
+        document.querySelector('#bioCount').textContent = result.bio.length;
+        document.querySelector('#bioText').textContent = result.bio;
+        showMessage('Biographie enregistrée.', true);
+      } catch (error) {
+        showMessage(error.message);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    document.querySelector('#copyLink').addEventListener('click', async () => {
+      const link = document.querySelector('#profileUrl').href;
+      try {
+        await navigator.clipboard.writeText(link);
         showMessage('Lien du profil copié.', true);
       } catch {
         showMessage('La copie automatique est indisponible. Sélectionne le lien affiché.');
       }
+    });
+    document.querySelector('#qrCode').addEventListener('error', () => {
+      showMessage('Le QR code du profil est indisponible pour le moment.');
     });
     document.querySelector('#showCoins').addEventListener('change', async (event) => {
       event.target.disabled = true;
@@ -164,6 +339,10 @@
         event.target.disabled = false;
       }
     });
+    const qrDialog = document.querySelector('#qrDialog');
+    document.querySelector('#enlargeQr').addEventListener('click', () => qrDialog.showModal());
+    document.querySelector('#closeQr').addEventListener('click', () => qrDialog.close());
+    qrDialog.addEventListener('click', (event) => { if (event.target === qrDialog) qrDialog.close(); });
     loadProfile().catch((error) => {
       document.querySelector('#username').textContent = 'Profil indisponible';
       showMessage(error.message);

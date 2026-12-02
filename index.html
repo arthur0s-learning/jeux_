@@ -204,17 +204,24 @@
 		<script type="module">
 			import * as THREE from '/three.module.js';
 			import { createIslandWorld } from '/island-world.js';
+			import { attachAdminGameTools } from '/admin-game-tools.js';
 
 			const pageParams = new URLSearchParams(location.search);
 			const avatarMode = pageParams.get('avatar') === '1';
 			const avatarUserId = pageParams.get('user');
 			const avatarEditorMode = pageParams.get('customize') === '1';
+			const readOnlyAvatarMode = avatarMode && !avatarEditorMode;
 			const multiplayerGameId = pageParams.get('game');
 			const multiplayerRoomId = pageParams.get('room');
 			const islandMode = multiplayerGameId === 'island-life';
 			let multiplayerSocket = null;
 			const remotePlayers = new Map();
 			const remotePlayerObjects = new Map();
+			let adminGamePowers = { fly: false, invisible: false, freeze: false, speed: false };
+			let localUserId = null;
+			const pressedMovementKeys = new Set();
+			const movementKeyNames = new Set(['z', 'q', 's', 'd']);
+			const jumpState = { requested: false, velocity: 0, height: 0 };
 			let islandWorld = null;
 			let islandLayout = null;
 			const requestedObjectives = new Set();
@@ -278,6 +285,7 @@
 			const orthographicCamera = new THREE.OrthographicCamera(-3.2, 3.2, 3.2, -3.2, 0.1, islandMode ? 280 : 100);
 			let camera = perspectiveCamera;
 			const orbitTarget = new THREE.Vector3(0, 2.05, 0);
+			let orbitTargetHeight = 2.05;
 			const orbit = new THREE.Spherical();
 			const fpsLook = { yaw: 0, pitch: -0.08 };
 			const orthoViewHeight = 6.4;
@@ -297,13 +305,15 @@
 			scene.add(new THREE.HemisphereLight(0xeaf4ff, 0x79675c, 1.2));
 			const keyLight = new THREE.DirectionalLight(0xfff1dc, 3.2);
 			keyLight.intensity = 2.5;
-			keyLight.position.set(-3.5, 6, 5);
+			keyLight.position.set(islandMode ? -42 : -3.5, islandMode ? 68 : 6, islandMode ? 35 : 5);
 			keyLight.castShadow = true;
-			keyLight.shadow.mapSize.set(1024, 1024);
-			keyLight.shadow.camera.left = -4;
-			keyLight.shadow.camera.right = 4;
-			keyLight.shadow.camera.top = 6;
-			keyLight.shadow.camera.bottom = -2;
+			keyLight.shadow.mapSize.set(islandMode ? 2048 : 1024, islandMode ? 2048 : 1024);
+			keyLight.shadow.camera.left = islandMode ? -72 : -4;
+			keyLight.shadow.camera.right = islandMode ? 72 : 4;
+			keyLight.shadow.camera.top = islandMode ? 72 : 6;
+			keyLight.shadow.camera.bottom = islandMode ? -72 : -2;
+			keyLight.shadow.camera.far = islandMode ? 190 : 30;
+			keyLight.shadow.camera.updateProjectionMatrix();
 			scene.add(keyLight);
 			const fillLight = new THREE.DirectionalLight(0xb8c9dd, 0.7);
 			fillLight.position.set(4, 3, -3);
@@ -505,6 +515,7 @@
 				const skinColors = { warm: 0xc98f70, light: 0xe5b394, olive: 0xa97556, deep: 0x754b3a };
 				group.userData.body.material.color.setHex(outfitColors[player.avatar?.outfitSelect] || outfitColors.ocean);
 				group.userData.head.material.color.setHex(skinColors[player.avatar?.skinToneSelect] || skinColors.warm);
+				group.visible = player.powers?.invisible !== true;
 				if (player.username !== group.userData.nameTag.userData.username) {
 					group.userData.nameTag.userData.username = player.username;
 				}
@@ -539,9 +550,43 @@
 					let message;
 					try { message = JSON.parse(event.data); } catch { return; }
 					if (message.type === 'joined') {
+						localUserId = message.userId;
 						message.players.forEach(updateRemotePlayer);
 					}
-					if (message.type === 'playerJoined' || message.type === 'playerState') updateRemotePlayer(message.player);
+					if (message.type === 'playerJoined') updateRemotePlayer(message.player);
+					if (message.type === 'playerState') {
+						if (message.player.userId === localUserId) {
+							adminGamePowers = { ...adminGamePowers, ...message.player.powers };
+							character.visible = activeCameraMode !== 'firstPerson' && !adminGamePowers.invisible;
+							jumpState.height = Math.max(
+								0,
+								message.player.position.y - (islandWorld?.floorHeightAt(message.player.position) ?? 0),
+							);
+							character.position.set(message.player.position.x, message.player.position.y, message.player.position.z);
+							if (adminGamePowers.freeze) {
+								pressedMovementKeys.clear();
+								jumpState.requested = false;
+								jumpState.velocity = 0;
+							}
+						} else {
+							updateRemotePlayer(message.player);
+						}
+					}
+					if (message.type === 'adminTeleport') {
+						if (message.userId === localUserId) {
+							character.position.set(message.position.x, message.position.y, message.position.z);
+							character.rotation.y = message.rotation;
+							jumpState.height = Math.max(
+								0,
+								message.position.y - (islandWorld?.floorHeightAt(message.position) ?? 0),
+							);
+							jumpState.velocity = 0;
+							jumpState.requested = false;
+						} else {
+							const remote = remotePlayerObjects.get(message.userId);
+							if (remote) remote.userData.targetPosition = new THREE.Vector3(message.position.x, message.position.y, message.position.z);
+						}
+					}
 					if (message.type === 'playerLeft') {
 						const object = remotePlayerObjects.get(message.userId);
 						if (object) scene.remove(object);
@@ -550,9 +595,39 @@
 					}
 				});
 				multiplayerSocket.addEventListener('error', () => showGameStatus('La connexion multijoueur a été interrompue.'));
-				multiplayerSocket.addEventListener('close', () => {
+				multiplayerSocket.addEventListener('close', (event) => {
 					if (islandMode) document.querySelector('#playerCount').textContent = 'Déconnecté';
+					if (event.code === 4003) showGameStatus('Ton compte est banni et a été déconnecté de la partie.');
 				});
+				if (islandMode) attachAdminGameTools(multiplayerSocket, {
+					onLocalState(player) {
+						adminGamePowers = { ...adminGamePowers, ...player.powers };
+						character.visible = activeCameraMode !== 'firstPerson' && !adminGamePowers.invisible;
+						if (adminGamePowers.freeze) {
+							pressedMovementKeys.clear();
+							jumpState.requested = false;
+							jumpState.velocity = 0;
+						}
+						jumpState.height = Math.max(
+							0,
+							player.position.y - (islandWorld?.floorHeightAt(player.position) ?? 0),
+						);
+						character.position.set(player.position.x, player.position.y, player.position.z);
+					},
+					onTeleport(userId, position, rotation, localUserId) {
+						if (userId === localUserId) {
+							character.position.set(position.x, position.y, position.z);
+							character.rotation.y = rotation;
+							jumpState.height = Math.max(0, position.y - (islandWorld?.floorHeightAt(position) ?? 0));
+							jumpState.velocity = 0;
+							jumpState.requested = false;
+							orbitTarget.set(position.x, orbitTargetHeight + position.y, position.z);
+						} else {
+							const remote = remotePlayerObjects.get(userId);
+							if (remote) remote.userData.targetPosition = new THREE.Vector3(position.x, position.y, position.z);
+						}
+					},
+				}).catch(() => showGameStatus('Les commandes administrateur en jeu n’ont pas pu être chargées.'));
 				addEventListener('beforeunload', () => multiplayerSocket?.close());
 			}
 			const playStartedAt = Date.now();
@@ -812,7 +887,7 @@
 			}
 			function setCameraMode(mode) {
 				activeCameraMode = mode;
-				character.visible = mode !== 'firstPerson';
+				character.visible = mode !== 'firstPerson' && !adminGamePowers.invisible;
 				camera.up.set(0, 1, 0);
 
 				if (mode === 'firstPerson') {
@@ -825,13 +900,15 @@
 				} else if (mode === 'thirdPerson') {
 					camera = perspectiveCamera;
 					perspectiveCamera.fov = 32;
-					orbitTarget.set(character.position.x, 2.05, character.position.z);
+					orbitTargetHeight = 2.05;
+					orbitTarget.set(character.position.x, character.position.y + orbitTargetHeight, character.position.z);
 					orbit.setFromVector3(new THREE.Vector3(2.1, 1.3, -8.3));
 					updateCameraProjection();
 					updateOrbitCamera();
 				} else if (mode === 'isometric') {
 					camera = orthographicCamera;
-					orbitTarget.set(character.position.x, 1.65, character.position.z);
+					orbitTargetHeight = 1.65;
+					orbitTarget.set(character.position.x, character.position.y + orbitTargetHeight, character.position.z);
 					orbit.setFromVector3(new THREE.Vector3(7, 6.4, 7));
 					orthographicZoom = 1;
 					orthographicCamera.zoom = orthographicZoom;
@@ -839,7 +916,8 @@
 					updateOrbitCamera();
 				} else {
 					camera = orthographicCamera;
-					orbitTarget.set(character.position.x, 0, character.position.z);
+					orbitTargetHeight = 0;
+					orbitTarget.set(character.position.x, character.position.y + orbitTargetHeight, character.position.z);
 					orbit.set(12, 0.001, 0);
 					orthographicZoom = 1.15;
 					orthographicCamera.zoom = orthographicZoom;
@@ -916,6 +994,7 @@
 				sunHatBrim.visible = serverAvatar.headAccessory === 'sun-hat';
 				eyewear.visible = serverAvatar.eyewear === 'round-glasses' || serverAvatar.eyewear === 'sun-glasses';
 				eyewearMaterial.color.setHex(serverAvatar.eyewear === 'sun-glasses' ? 0x535b7b : 0x3c3b4e);
+				if (readOnlyAvatarMode) return;
 				try {
 					const selectedStyles = [...customizer.querySelectorAll('select')]
 						.map((select) => [select.id, select.value]);
@@ -962,11 +1041,17 @@
 			} catch {
 				// Utilise les choix par défaut si les données enregistrées sont invalides ou indisponibles.
 			}
-			fetch('/api/profile/me', { credentials: 'same-origin', cache: 'no-store' })
-				.then((response) => response.ok ? response.json() : null)
-				.then((profile) => {
-					if (!profile?.user?.avatar) return;
-					serverAvatar = profile.user.avatar;
+			const avatarProfileRequest = readOnlyAvatarMode && avatarUserId
+				? fetch(`/api/users/${encodeURIComponent(avatarUserId)}`, { credentials: 'same-origin', cache: 'no-store' })
+					.then((response) => response.ok ? response.json() : null)
+					.then((result) => result?.profile || null)
+				: fetch('/api/profile/me', { credentials: 'same-origin', cache: 'no-store' })
+					.then((response) => response.ok ? response.json() : null)
+					.then((result) => result?.user || null);
+			avatarProfileRequest
+				.then((avatarProfile) => {
+					if (!avatarProfile?.avatar) return;
+					serverAvatar = avatarProfile.avatar;
 					customizer.querySelectorAll('select').forEach((select) => {
 						const savedValue = serverAvatar[select.id];
 						if ([...select.options].some((option) => option.value === savedValue)) select.value = savedValue;
@@ -982,9 +1067,6 @@
 
 			let dragging = false;
 			let previousPointer = { x: 0, y: 0 };
-			const pressedMovementKeys = new Set();
-			const movementKeyNames = new Set(['z', 'q', 's', 'd']);
-			const jumpState = { requested: false, velocity: 0, height: 0 };
 			const cameraForward = new THREE.Vector3();
 			const cameraRight = new THREE.Vector3();
 			const movementDirection = new THREE.Vector3();
@@ -1010,7 +1092,8 @@
 					.addScaledVector(cameraRight, strafeAmount);
 				if (movementDirection.lengthSq() > 1) movementDirection.normalize();
 
-				const speed = (pressedMovementKeys.has('shift') ? 5.2 : 2.8) * deltaTime;
+				const powerMultiplier = adminGamePowers.speed ? 2 : 1;
+				const speed = (pressedMovementKeys.has('shift') ? 5.2 : 2.8) * powerMultiplier * deltaTime;
 				const nextX = character.position.x + movementDirection.x * speed;
 				const nextZ = character.position.z + movementDirection.z * speed;
 				if (islandWorld) {
@@ -1058,7 +1141,12 @@
 			canvas.addEventListener('wheel', (event) => {
 				event.preventDefault();
 				if (activeCameraMode === 'isometric' || activeCameraMode === 'topDown') {
-					orthographicZoom = THREE.MathUtils.clamp(orthographicZoom * Math.exp(-event.deltaY * 0.0012), 0.25, 3.6);
+					const nextZoom = orthographicZoom * Math.exp(-event.deltaY * 0.0012);
+					if (event.deltaY < 0 && nextZoom >= 3.6) {
+						setCameraMode('firstPerson');
+						return;
+					}
+					orthographicZoom = THREE.MathUtils.clamp(nextZoom, 0.25, 3.6);
 					orthographicCamera.zoom = orthographicZoom;
 					orthographicCamera.updateProjectionMatrix();
 				} else if (activeCameraMode === 'firstPerson') {
@@ -1118,11 +1206,17 @@
 				}
 				if (event.code === 'Space') {
 					event.preventDefault();
-					if (!event.repeat && jumpState.height === 0) jumpState.requested = true;
+					if (adminGamePowers.fly) pressedMovementKeys.add('space');
+					else if (!event.repeat && jumpState.height === 0) jumpState.requested = true;
+				}
+				if (event.code === 'ControlLeft' || event.code === 'ControlRight') {
+					if (adminGamePowers.fly) pressedMovementKeys.add('control');
 				}
 			});
 			addEventListener('keyup', (event) => {
 				pressedMovementKeys.delete(event.key.toLowerCase());
+				if (event.code === 'Space') pressedMovementKeys.delete('space');
+				if (event.code === 'ControlLeft' || event.code === 'ControlRight') pressedMovementKeys.delete('control');
 				if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
 					pressedMovementKeys.delete('shift');
 				}
@@ -1144,7 +1238,7 @@
 					customizeToggle.focus();
 				}
 			});
-			setCameraMode('thirdPerson');
+			setCameraMode(islandMode ? 'isometric' : 'thirdPerson');
 			if (avatarMode) {
 				orbitTarget.set(0, 2.05, 0);
 				orbit.setFromVector3(new THREE.Vector3(0.35, 0.55, 8.3));
@@ -1160,7 +1254,21 @@
 				const deltaTime = Math.min((now - previousFrameTime) / 1000, 0.05);
 				previousFrameTime = now;
 				const time = (now - startTime) / 1000;
-				if (jumpState.requested && jumpState.height === 0) {
+				if (adminGamePowers.freeze) {
+					pressedMovementKeys.clear();
+					jumpState.requested = false;
+					jumpState.velocity = 0;
+				}
+				if (adminGamePowers.fly && !adminGamePowers.freeze) {
+					const vertical = Number(pressedMovementKeys.has('space')) - Number(pressedMovementKeys.has('control'));
+					jumpState.height = THREE.MathUtils.clamp(
+						jumpState.height + vertical * (pressedMovementKeys.has('shift') ? 5.2 : 2.8) * deltaTime,
+						0,
+						25,
+					);
+					jumpState.velocity = 0;
+					jumpState.requested = false;
+				} else if (jumpState.requested && jumpState.height === 0) {
 					jumpState.velocity = 5.6;
 					jumpState.requested = false;
 				}
@@ -1187,7 +1295,7 @@
 					arm.rotation.z = (index === 0 ? -1 : 1)
 						* ((0.035 + Math.abs(gait) * 0.025) * walkBlend + airborneBlend * 0.12);
 				});
-				character.position.y = jumpState.height
+				character.position.y = (islandWorld?.floorHeightAt(character.position) ?? 0) + jumpState.height
 					+ Math.abs(Math.sin(walkCycle * 2)) * 0.035 * walkBlend * (1 - airborneBlend);
 				head.rotation.z = Math.sin(time * 0.8) * 0.008 - gait * 0.012 * walkBlend;
 				character.rotation.z = gait * 0.018 * walkBlend * (1 - airborneBlend);
@@ -1195,6 +1303,7 @@
 					updateFirstPersonCamera();
 				} else {
 					orbitTarget.x = character.position.x;
+					orbitTarget.y = character.position.y + orbitTargetHeight;
 					orbitTarget.z = character.position.z;
 					updateOrbitCamera();
 				}
