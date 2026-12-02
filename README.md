@@ -79,6 +79,12 @@ Les données des comptes sont conservées localement dans `data/users.json`, cr�
 - Dans **Island Life** et **Color Block**, un administrateur présent dans la même partie peut se sélectionner lui-même ou sélectionner un autre joueur pour activer/désactiver le vol, l’invisibilité, l’immobilisation ou la vitesse accrue. Il peut aussi se téléporter vers un autre joueur. En vol, Espace monte et Ctrl descend. Le serveur vérifie le rôle, la cible et les déplacements.
 - Les modérateurs n’ont pas accès aux sanctions ni aux commandes en jeu.
 
+## Island Life
+
+- Le bouton **Métiers** permet de choisir parmi trois carrières : coursier, gardien du parc et secouriste. Chaque carrière a un lieu de départ et des missions qui conduisent vers les objectifs de l’île.
+- Approche-toi de la destination puis utilise **E** ou le bouton **Interagir** pour valider l’étape. La position et la progression sont vérifiées par le serveur ; les récompenses sont ajoutées au solde du compte, avec une limite de cinq missions par carrière et par jour.
+- La progression de carrière et les récompenses sont enregistrées avec le compte. Une session Island Life active est nécessaire pour commencer et valider les missions.
+
 ## Autres pages utiles
 
 - La lobby est servie à la racine : [http://localhost:3000/](http://localhost:3000/).

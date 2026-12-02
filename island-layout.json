@@ -5,6 +5,41 @@
     { "id": "harbor", "name": "Vieux port", "x": 42, "z": 5, "radius": 9, "reward": 45 },
     { "id": "forest-lookout", "name": "Belvédère des Pins", "x": -56, "z": -52, "radius": 9, "reward": 55 }
   ],
+  "jobs": [
+    {
+      "id": "courier",
+      "name": "Coursier des Embruns",
+      "description": "Livre les colis entre les quartiers et découvre les recoins de l’île.",
+      "stationObjectiveId": "town-square",
+      "tasks": [
+        { "id": "courier-harbor", "label": "Livrer un colis au Vieux port", "objectiveId": "harbor", "reward": 22 },
+        { "id": "courier-lookout", "label": "Apporter une lettre au Belvédère des Pins", "objectiveId": "forest-lookout", "reward": 25 },
+        { "id": "courier-square", "label": "Ramener le reçu à la Place des Embruns", "objectiveId": "town-square", "reward": 18 }
+      ]
+    },
+    {
+      "id": "park-keeper",
+      "name": "Gardien du parc",
+      "description": "Fais ta ronde et veille sur les espaces de rencontre de l’île.",
+      "stationObjectiveId": "forest-lookout",
+      "tasks": [
+        { "id": "keeper-square", "label": "Inspecter la Place des Embruns", "objectiveId": "town-square", "reward": 18 },
+        { "id": "keeper-harbor", "label": "Vérifier la promenade du Vieux port", "objectiveId": "harbor", "reward": 22 },
+        { "id": "keeper-lookout", "label": "Terminer la ronde au Belvédère des Pins", "objectiveId": "forest-lookout", "reward": 15 }
+      ]
+    },
+    {
+      "id": "medic",
+      "name": "Secouriste de l’île",
+      "description": "Effectue une tournée de prévention dans les lieux fréquentés.",
+      "stationObjectiveId": "harbor",
+      "tasks": [
+        { "id": "medic-square", "label": "Faire un contrôle à la Place des Embruns", "objectiveId": "town-square", "reward": 22 },
+        { "id": "medic-lookout", "label": "Rejoindre le Belvédère des Pins", "objectiveId": "forest-lookout", "reward": 28 },
+        { "id": "medic-harbor", "label": "Revenir à la base du Vieux port", "objectiveId": "harbor", "reward": 18 }
+      ]
+    }
+  ],
   "houses": [
     { "id": "house-ocean", "name": "Villa Océane", "price": 350, "x": -33, "z": -33, "bedrooms": 2, "description": "Une maison lumineuse près du jardin." },
     { "id": "house-pines", "name": "Maison des Pins", "price": 500, "x": -9.5, "z": -33, "bedrooms": 3, "description": "Une demeure familiale avec accès au parc." },

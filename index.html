@@ -18,8 +18,10 @@
 			.game-info { display: grid; gap: 3px; min-width: 130px; }
 			.game-info strong { color: #fff; font-size: 13px; }
 			.game-info span { color: #c2c9d6; font-size: 10px; }
-			.game-hud a,.game-interact { font-size: 11px; font-weight: 750; }
+			.game-hud a,.game-interact,.game-career { font-size: 11px; font-weight: 750; }
+			.game-actions { display: flex; gap: 8px; }
 			.game-interact { align-self: flex-start; border-color: #dac77b88; background: #2f2c20db; color: #ffedb0; cursor: pointer; }
+			.game-career { align-self: flex-start; border: 1px solid #9ed5c088; border-radius: 12px; padding: 10px 13px; background: #193831e8; color: #c6f4dc; cursor: pointer; backdrop-filter: blur(12px); }
 			.game-status { position: fixed; z-index: 4; bottom: 20px; left: 50%; max-width: min(460px,calc(100vw - 28px)); padding: 11px 15px; border: 1px solid #ffffff27; border-radius: 12px; background: #101725d9; color: #f3f5fa; font: 11px/1.5 Inter, ui-sans-serif, system-ui, sans-serif; text-align: center; transform: translateX(-50%); backdrop-filter: blur(12px); }
 			.game-status:empty { display: none; }
 			.island-panel { position: fixed; z-index: 5; right: 16px; bottom: 16px; width: min(360px, calc(100vw - 32px)); max-height: 70vh; overflow:auto; padding:16px; border:1px solid #ffffff45; border-radius:16px; background:#101725e8; color:#f4f6fb; font:12px/1.45 Inter,ui-sans-serif,system-ui,sans-serif; backdrop-filter:blur(14px); }
@@ -28,6 +30,10 @@
 			.house-card { display:grid; gap:5px; padding:10px; margin-top:8px; border:1px solid #ffffff24; border-radius:11px; }
 			.house-card button,.island-panel-close { border:0; border-radius:8px; padding:8px 10px; background:#dac77b; color:#252311; font-weight:800; cursor:pointer; }
 			.island-panel-close { float:right; padding:6px 9px; }
+			.career-card { display:grid; gap:6px; padding:10px; margin-top:8px; border:1px solid #ffffff24; border-radius:11px; }
+			.career-card button { border:0; border-radius:8px; padding:8px 10px; background:#9ed5c0; color:#18332d; font-weight:800; cursor:pointer; }
+			.career-card button:disabled { opacity:.58; cursor:default; }
+			.career-summary { color:#c2c9d6; }
 			body.island-mode .customize-toggle,body.island-mode .customizer { display: none !important; }
 			body.avatar-mode { background: transparent; }
 			body.avatar-mode .customize-toggle,
@@ -110,7 +116,8 @@
 				.customize-toggle { top: 10px; right: 10px; padding: 10px 12px; }
 				.customizer { top: 62px; right: 10px; max-height: calc(100vh - 72px); padding: 15px; }
 				.game-hud { top: 8px; right: 8px; left: 8px; gap: 6px; }
-				.game-hud a,.game-info,.game-interact { padding: 8px 9px; font-size: 9px; }
+				.game-hud a,.game-info,.game-interact,.game-career { padding: 8px 9px; font-size: 9px; }
+				.game-actions { gap: 5px; }
 			}
 		</style>
 	</head>
@@ -119,13 +126,23 @@
 		<nav class="game-hud" id="gameHud" aria-label="Island Life" hidden>
 			<a href="/home.html" aria-label="Quitter Island Life et retourner à l’accueil">← Accueil</a>
 			<div class="game-info"><strong>Island Life</strong><span id="playerCount">Connexion à l’île…</span></div>
-			<button class="game-interact" id="interactButton" type="button">Interagir · E</button>
+			<div class="game-actions">
+				<button class="game-career" id="careerButton" type="button">Métiers</button>
+				<button class="game-interact" id="interactButton" type="button">Interagir · E</button>
+			</div>
 		</nav>
 		<p class="game-status" id="gameStatus" role="status" aria-live="polite"></p>
 		<section class="island-panel" id="islandPanel" aria-label="Immobilier" hidden>
 			<button class="island-panel-close" id="islandPanelClose" type="button" aria-label="Fermer">×</button>
 			<h2>Maisons disponibles</h2>
 			<div id="houseList"></div>
+		</section>
+		<section class="island-panel" id="careerPanel" aria-label="Métiers de l’île" hidden>
+			<button class="island-panel-close" id="careerPanelClose" type="button" aria-label="Fermer">×</button>
+			<h2>Métiers de l’île</h2>
+			<p class="career-summary" id="careerBalance"></p>
+			<div id="careerCurrent"></div>
+			<div id="careerList"></div>
 		</section>
 		<button class="customize-toggle" id="customizeToggle" type="button" aria-expanded="false" aria-controls="customizer">
 			<span class="customize-icon" aria-hidden="true">✦</span> Personnaliser
@@ -229,6 +246,11 @@
 			const gameStatus = document.querySelector('#gameStatus');
 			const islandPanel = document.querySelector('#islandPanel');
 			const houseList = document.querySelector('#houseList');
+			const careerPanel = document.querySelector('#careerPanel');
+			const careerBalance = document.querySelector('#careerBalance');
+			const careerCurrent = document.querySelector('#careerCurrent');
+			const careerList = document.querySelector('#careerList');
+			let activeCareer = null;
 			let gameStatusTimer;
 			function showGameStatus(text) {
 				gameStatus.textContent = text;
@@ -272,11 +294,142 @@
 						houseList.append(card);
 					}
 					islandPanel.hidden = false;
+					careerPanel.hidden = true;
 				} catch (error) {
 					showGameStatus(error.message);
 				}
 			}
+			function renderCareerView(view) {
+				activeCareer = view;
+				careerBalance.textContent = `Solde : ${view.coins} pièces`;
+				careerCurrent.replaceChildren();
+				careerList.replaceChildren();
+
+				if (view.activeJob) {
+					const current = document.createElement('article');
+					current.className = 'career-card';
+					const title = document.createElement('strong');
+					title.textContent = `${view.activeJob.name} · étape ${view.activeJob.progress + 1}`;
+					const task = document.createElement('span');
+					task.textContent = view.activeJob.task.label;
+					const destination = document.createElement('span');
+					destination.className = 'career-summary';
+					destination.textContent = `${view.activeJob.task.destination} · ${view.activeJob.task.reward} pièces`;
+					const daily = document.createElement('span');
+					daily.className = 'career-summary';
+					daily.textContent = `Missions du jour : ${view.activeJob.completedToday}/${view.activeJob.dailyLimit}`;
+					const completeButton = document.createElement('button');
+					completeButton.type = 'button';
+					completeButton.textContent = 'Valider la mission ici';
+					completeButton.disabled = view.activeJob.completedToday >= view.activeJob.dailyLimit;
+					completeButton.addEventListener('click', () => { void completeCareerTask(true); });
+					current.append(title, task, destination, daily, completeButton);
+					careerCurrent.append(current);
+				}
+
+				for (const job of view.jobs) {
+					const card = document.createElement('article');
+					card.className = 'career-card';
+					const title = document.createElement('strong');
+					title.textContent = job.name;
+					const description = document.createElement('span');
+					description.textContent = job.description;
+					const station = document.createElement('span');
+					station.className = 'career-summary';
+					station.textContent = `Départ : ${job.station?.name || 'lieu indisponible'}`;
+					const selectButton = document.createElement('button');
+					const isActive = view.activeJob?.id === job.id;
+					selectButton.type = 'button';
+					selectButton.textContent = isActive ? 'Métier actuel' : 'Commencer ce métier';
+					selectButton.disabled = isActive;
+					selectButton.addEventListener('click', () => { void startCareer(job.id); });
+					card.append(title, description, station, selectButton);
+					careerList.append(card);
+				}
+			}
+			async function refreshCareerView() {
+				const response = await fetch('/api/island/jobs', { credentials: 'same-origin', cache: 'no-store' });
+				const view = await response.json();
+				if (!response.ok) throw new Error(view.error || 'Les métiers sont indisponibles.');
+				renderCareerView(view);
+			}
+			async function startCareer(jobId) {
+				try {
+					const response = await fetch('/api/island/jobs/start', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						credentials: 'same-origin',
+						body: JSON.stringify({ jobId }),
+					});
+					const view = await response.json();
+					if (!response.ok) throw new Error(view.error || 'Impossible de commencer ce métier.');
+					renderCareerView(view);
+					showGameStatus(`Tu commences le métier : ${view.activeJob.name}.`);
+				} catch (error) {
+					showGameStatus(error.message);
+				}
+			}
+			async function completeCareerTask(force = false) {
+				const career = activeCareer?.activeJob;
+				if (!career?.task) return false;
+				const task = career.task;
+				const distance = Math.hypot(character.position.x - task.x, character.position.z - task.z);
+				if (!force && distance > task.radius) return false;
+				try {
+					const response = await fetch('/api/island/jobs/complete', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						credentials: 'same-origin',
+						body: JSON.stringify({ taskId: task.id, progress: career.progress }),
+					});
+					const view = await response.json();
+					if (!response.ok) throw new Error(view.error || 'Impossible de valider cette mission.');
+					renderCareerView(view);
+					showGameStatus(`Mission accomplie : +${view.completed.reward} pièces.`);
+				} catch (error) {
+					showGameStatus(error.message);
+				}
+				return true;
+			}
+			async function handleGameInteraction() {
+				if (!islandWorld) return;
+				if (await completeCareerTask()) return;
+				const nearbyInteraction = islandWorld.nearbyInteraction(character.position);
+				if (nearbyInteraction) {
+					showGameStatus(nearbyInteraction.result);
+					return;
+				}
+				const nearestObjective = islandWorld.nearbyObjective(character.position);
+				if (nearestObjective) {
+					if (!requestedObjectives.has(nearestObjective.id)) {
+						requestedObjectives.add(nearestObjective.id);
+						fetch('/api/rewards/objective', {
+							method: 'POST',
+							headers: { 'Content-Type': 'application/json' },
+							credentials: 'same-origin',
+							body: JSON.stringify({ objectiveId: nearestObjective.id }),
+						}).then(async (response) => {
+							const result = await response.json();
+							showGameStatus(response.ok ? `${result.objective} découvert · +${result.reward} pièces.` : result.error);
+						}).catch(() => showGameStatus('Impossible de valider cette découverte.'));
+					}
+					return;
+				}
+				const doorMessage = islandWorld.toggleNearestDoor(character.position);
+				if (doorMessage) showGameStatus(doorMessage);
+				else openHouseCatalog();
+			}
 			document.querySelector('#islandPanelClose').addEventListener('click', () => { islandPanel.hidden = true; });
+			document.querySelector('#careerButton').addEventListener('click', async () => {
+				careerPanel.hidden = false;
+				islandPanel.hidden = true;
+				try {
+					await refreshCareerView();
+				} catch (error) {
+					showGameStatus(error.message);
+				}
+			});
+			document.querySelector('#careerPanelClose').addEventListener('click', () => { careerPanel.hidden = true; });
 			if (avatarMode) document.body.classList.add('avatar-mode');
 			if (islandMode) document.body.classList.add('island-mode');
 
@@ -1022,10 +1175,7 @@
 				customizeToggle.focus();
 			});
 			document.querySelector('#interactButton')?.addEventListener('click', () => {
-				if (!islandWorld) return;
-				const doorMessage = islandWorld.toggleNearestDoor(character.position);
-				if (doorMessage) showGameStatus(doorMessage);
-				else openHouseCatalog();
+				void handleGameInteraction();
 			});
 			customizer.querySelectorAll('select').forEach((select) => {
 				select.addEventListener('change', applyCustomization);
@@ -1176,30 +1326,7 @@
 				}
 				if (islandMode && key === 'e' && !event.repeat) {
 					event.preventDefault();
-					const nearbyInteraction = islandWorld?.nearbyInteraction(character.position);
-					if (nearbyInteraction) {
-						showGameStatus(nearbyInteraction.result);
-						return;
-					}
-					const nearestObjective = islandWorld?.nearbyObjective(character.position);
-					if (nearestObjective) {
-						if (!requestedObjectives.has(nearestObjective.id)) {
-							requestedObjectives.add(nearestObjective.id);
-							fetch('/api/rewards/objective', {
-								method: 'POST',
-								headers: { 'Content-Type': 'application/json' },
-								credentials: 'same-origin',
-								body: JSON.stringify({ objectiveId: nearestObjective.id }),
-							}).then(async (response) => {
-								const result = await response.json();
-								showGameStatus(response.ok ? `${result.objective} découvert · +${result.reward} pièces.` : result.error);
-							}).catch(() => showGameStatus('Impossible de valider cette découverte.'));
-						}
-					} else {
-						const doorMessage = islandWorld?.toggleNearestDoor(character.position);
-						if (doorMessage) showGameStatus(doorMessage);
-						else openHouseCatalog();
-					}
+					void handleGameInteraction();
 				}
 				if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
 					pressedMovementKeys.add('shift');

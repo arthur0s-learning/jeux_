@@ -43,6 +43,8 @@ const sessionCookieName = 'playground_session';
 const sessionLifetimeSeconds = 7 * 24 * 60 * 60;
 const profileBioMaxLength = 300;
 const accountRoles = new Set(['player', 'moderator', 'admin']);
+const islandJobDailyLimit = 5;
+const islandJobIds = new Set((islandLayout.jobs || []).map((job) => job.id));
 const banDurations = new Map([
   ['1h', 60 * 60 * 1000],
   ['24h', 24 * 60 * 60 * 1000],
@@ -113,6 +115,38 @@ function sanitizeAvatar(value) {
   if (['mint-cap', 'sun-hat'].includes(value.headAccessory)) avatar.headAccessory = value.headAccessory;
   if (['round-glasses', 'sun-glasses'].includes(value.eyewear)) avatar.eyewear = value.eyewear;
   return avatar;
+}
+
+function normalizeIslandCareer(value) {
+  const career = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const progressByJob = {};
+  for (const jobId of islandJobIds) {
+    const progress = career.progressByJob?.[jobId];
+    if (Number.isSafeInteger(progress) && progress >= 0) progressByJob[jobId] = progress;
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  const savedClaims = career.dailyClaims?.[today];
+  const todayClaims = {};
+  for (const jobId of islandJobIds) {
+    const count = savedClaims?.[jobId];
+    if (Number.isSafeInteger(count) && count >= 0) {
+      todayClaims[jobId] = Math.min(count, islandJobDailyLimit);
+    }
+  }
+  const activeJobId = islandJobIds.has(career.jobId) ? career.jobId : null;
+  if (activeJobId && progressByJob[activeJobId] === undefined
+    && Number.isSafeInteger(career.progress) && career.progress >= 0) {
+    progressByJob[activeJobId] = career.progress;
+  }
+  if (activeJobId && todayClaims[activeJobId] === undefined && career.day === today
+    && Number.isSafeInteger(career.completedToday) && career.completedToday >= 0) {
+    todayClaims[activeJobId] = Math.min(career.completedToday, islandJobDailyLimit);
+  }
+  return {
+    jobId: activeJobId,
+    progressByJob,
+    dailyClaims: Object.keys(todayClaims).length ? { [today]: todayClaims } : {},
+  };
 }
 
 function getEffectiveAvatar(user) {
@@ -236,6 +270,7 @@ async function initializeUsers() {
     user.houses = Array.isArray(user.houses)
       ? [...new Set(user.houses.filter((houseId) => islandLayout.houses?.some((house) => house.id === houseId)))]
       : [];
+    user.islandCareer = normalizeIslandCareer(user.islandCareer);
     user.colorBlockBest = Number.isSafeInteger(user.colorBlockBest) && user.colorBlockBest >= 0 ? user.colorBlockBest : 0;
   }
 
@@ -588,6 +623,58 @@ function adminUserSummary(user) {
 function readGroup(id) { return groupStore.get(id) || null; }
 async function saveGroups() { await writeJsonFile(groupsFile, [...groupStore.values()]); }
 
+function getIslandJobView(user) {
+  const career = user.islandCareer = normalizeIslandCareer(user.islandCareer);
+  const today = new Date().toISOString().slice(0, 10);
+  const jobs = (islandLayout.jobs || []).map((job) => {
+    const station = islandLayout.objectives.find((objective) => objective.id === job.stationObjectiveId);
+    return {
+      id: job.id,
+      name: job.name,
+      description: job.description,
+      station: station ? { id: station.id, name: station.name, x: station.x, z: station.z, radius: station.radius } : null,
+    };
+  });
+  const job = jobs.find((entry) => entry.id === career.jobId);
+  const jobDefinition = (islandLayout.jobs || []).find((entry) => entry.id === career.jobId);
+  const progress = jobDefinition ? career.progressByJob[jobDefinition.id] || 0 : 0;
+  const completedToday = jobDefinition ? career.dailyClaims[today]?.[jobDefinition.id] || 0 : 0;
+  const task = jobDefinition?.tasks?.[progress % jobDefinition.tasks.length];
+  const destination = task && islandLayout.objectives.find((objective) => objective.id === task.objectiveId);
+  return {
+    jobs,
+    coins: user.coins,
+    activeJob: job && task && destination ? {
+      id: job.id,
+      name: job.name,
+      progress,
+      completedToday,
+      dailyLimit: islandJobDailyLimit,
+      task: {
+        id: task.id,
+        label: task.label,
+        objectiveId: destination.id,
+        destination: destination.name,
+        x: destination.x,
+        z: destination.z,
+        radius: destination.radius,
+        reward: task.reward,
+      },
+    } : null,
+  };
+}
+
+function getActiveIslandPosition(user) {
+  const key = `${user.id}:island-life`;
+  const session = activeGameSessions.get(key);
+  const position = playerPositions.get(key);
+  if (!session || !position || position.roomId !== session.roomId || Date.now() - position.updatedAt > 10_000) return null;
+  const room = multiplayerRooms.get(session.roomId);
+  const player = room?.states.get(user.id);
+  if (!player || Date.now() - player.updatedAt > 10_000) return null;
+  return position;
+}
+
 async function handlePlatformApi(request, response, pathname) {
   const method = request.method;
 
@@ -690,6 +777,110 @@ async function handlePlatformApi(request, response, pathname) {
     try { await saveUsers(); }
     catch (error) { user.coins += house.price; user.houses = user.houses.filter((id) => id !== house.id); throw error; }
     sendJson(response, 200, { coins: user.coins, owned: user.houses, house });
+    return true;
+  }
+
+  if (method === 'GET' && pathname === '/api/island/jobs') {
+    const user = requireUser(request, response);
+    if (!user) return true;
+    sendJson(response, 200, getIslandJobView(user));
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/island/jobs/start') {
+    const user = requireUser(request, response);
+    if (!user) return true;
+    if (!hasTrustedOrigin(request)) {
+      sendJson(response, 403, { error: 'Origine de requête refusée.' });
+      return true;
+    }
+    const body = await readJsonBody(request);
+    const job = islandLayout.jobs?.find((entry) => entry.id === String(body.jobId || ''));
+    if (!job) {
+      sendJson(response, 404, { error: 'Métier introuvable.' });
+      return true;
+    }
+    const station = islandLayout.objectives.find((objective) => objective.id === job.stationObjectiveId);
+    const position = getActiveIslandPosition(user);
+    if (!station || !position) {
+      sendJson(response, 403, { error: 'Rejoins Island Life et approche-toi du lieu de départ du métier.' });
+      return true;
+    }
+    if (Math.hypot(position.x - station.x, position.z - station.z) > station.radius) {
+      sendJson(response, 403, { error: `Pour commencer ce métier, rends-toi à ${station.name}.` });
+      return true;
+    }
+
+    const previousCareer = normalizeIslandCareer(user.islandCareer);
+    user.islandCareer = { ...previousCareer, jobId: job.id };
+    try {
+      await saveUsers();
+    } catch (error) {
+      user.islandCareer = previousCareer;
+      throw error;
+    }
+    sendJson(response, 200, getIslandJobView(user));
+    return true;
+  }
+
+  if (method === 'POST' && pathname === '/api/island/jobs/complete') {
+    const user = requireUser(request, response);
+    if (!user) return true;
+    if (!hasTrustedOrigin(request)) {
+      sendJson(response, 403, { error: 'Origine de requête refusée.' });
+      return true;
+    }
+    const body = await readJsonBody(request);
+    const career = normalizeIslandCareer(user.islandCareer);
+    const job = islandLayout.jobs?.find((entry) => entry.id === career.jobId);
+    const position = getActiveIslandPosition(user);
+    if (!job || !position) {
+      sendJson(response, 403, { error: 'Commence un métier dans une partie active d’Island Life.' });
+      return true;
+    }
+    const progress = career.progressByJob[job.id] || 0;
+    const task = job.tasks[progress % job.tasks.length];
+    const objective = task && islandLayout.objectives.find((entry) => entry.id === task.objectiveId);
+    if (!task || !objective || !Number.isSafeInteger(task.reward) || task.reward <= 0) {
+      throw new Error(`Configuration invalide pour le métier ${job.id}.`);
+    }
+    if (body.taskId !== task.id || body.progress !== progress) {
+      sendJson(response, 409, { error: 'Cette étape a changé. Actualise ton métier avant de continuer.' });
+      return true;
+    }
+    const day = new Date().toISOString().slice(0, 10);
+    const completedToday = career.dailyClaims[day]?.[job.id] || 0;
+    if (completedToday >= islandJobDailyLimit) {
+      sendJson(response, 409, { error: 'Tu as terminé toutes les missions disponibles pour ce métier aujourd’hui.' });
+      return true;
+    }
+    if (Math.hypot(position.x - objective.x, position.z - objective.z) > objective.radius) {
+      sendJson(response, 403, { error: `Rends-toi à ${objective.name} pour valider cette mission.` });
+      return true;
+    }
+
+    const previousCareer = { ...career };
+    const previousCoins = user.coins;
+    user.islandCareer = {
+      ...career,
+      progressByJob: { ...career.progressByJob, [job.id]: progress + 1 },
+      dailyClaims: {
+        ...career.dailyClaims,
+        [day]: { ...career.dailyClaims[day], [job.id]: completedToday + 1 },
+      },
+    };
+    user.coins += task.reward;
+    try {
+      await saveUsers();
+    } catch (error) {
+      user.islandCareer = previousCareer;
+      user.coins = previousCoins;
+      throw error;
+    }
+    sendJson(response, 200, {
+      ...getIslandJobView(user),
+      completed: { label: task.label, reward: task.reward },
+    });
     return true;
   }
 
